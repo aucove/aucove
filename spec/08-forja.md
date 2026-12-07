@@ -663,13 +663,14 @@ def resolve_token(env: Mapping[str, str], run) -> tuple[str, TokenSource]:
 
 | Prefijo | `token_kind` | Cómo se determina `token_scope` |
 |---|---|---|
-| `github_pat_` | `fine_grained_pat` | `doctor`: `GET /user/repos?per_page=2`. Un solo repo → `repo_restricted`; si no, `owner_wide` |
+| `github_pat_` | `fine_grained_pat` | `doctor`: `GET /user/repos?visibility=private&per_page=2`. Si ve un repo privado que no es el del proyecto → `owner_wide`; si no, `repo_restricted` |
 | `ghp_` | `classic_pat` | `X-OAuth-Scopes` contiene `repo` → `broad` |
 | `gho_` | `oauth` (lo que guarda `gh auth login`) | igual: `gh` pide como mínimo `repo`, `read:org` y `gist` → `broad` |
 | `ghu_` | `app_user` | limitado a los repos de la instalación → `repo_restricted` (modo completo, reservado) |
 | `ghs_` | `app_installation` (incluye `GITHUB_TOKEN`) | `ci` |
 | `proxy-injected` (valor literal) | `proxy` | `unknown` (§8) |
 
+- Del token fine-grained solo se cuentan los repos privados: todo token fine-grained lee los repos públicos, y `GET /user/repos` sin `visibility` lista también los públicos de la cuenta, de sus organizaciones y de otros dueños con los que colabora, estén o no en su **Repository access**. Límite: un token con **All repositories** de un dueño sin otros repos privados da `repo_restricted`, aunque puede escribir en los repos públicos de ese dueño y en los que se creen después.
 - **REQ-FORGE-39:** Con `token_scope = "broad"`, `doctor` y la primera operación con red del día DEBEN emitir `W_AUTH_BROAD_TOKEN`, con la instrucción de crear un token fine-grained limitado al repo. En v0.1 NO DEBEN bloquear la operación (10-seguridad PUEDE endurecerlo).
 - **REQ-FORGE-40:** Si `X-OAuth-Scopes` incluye `workflow`, DEBE emitirse `W_AUTH_WORKFLOW_SCOPE`: con ese alcance, el agente puede modificar los workflows.
 - Riesgo residual: cualquier token con Pull requests W, aunque sea fine-grained, permite aprobar PR ajenos desde el Bash del agente. Reducir el alcance no lo elimina. El tratamiento es de 10-seguridad.

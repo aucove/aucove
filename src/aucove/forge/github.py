@@ -1248,15 +1248,23 @@ class GitHubAdapter:
         return ident
 
     def _fine_grained_scope(self) -> Literal["repo_restricted", "owner_wide", "unknown"]:
-        """Token fine-grained: un solo repo visible -> ``repo_restricted`` (08 §5.2)."""
+        """Token fine-grained: ``owner_wide`` si ve un repo privado que no es este (08 §5.2).
+
+        Solo cuentan los privados: todo token fine-grained lee los repos públicos, y ``/user/repos``
+        lista también los públicos de la cuenta, aunque no estén en su Repository access.
+        """
         try:
-            resp = self._call("identity", "GET", "/user/repos", params={"per_page": 2})
+            resp = self._call("identity", "GET", "/user/repos", params={"visibility": "private", "per_page": 2})
         except (_HttpError, ForgeError):
             return "unknown"
         data = self._json(resp, "identity")
         if not isinstance(data, list):
             return "unknown"
-        return "repo_restricted" if len(data) <= 1 else "owner_wide"
+        names = [r.get("full_name") for r in data if isinstance(r, dict)]
+        if len(names) != len(data) or not all(isinstance(n, str) for n in names):
+            return "unknown"
+        here = f"{self.repo.owner}/{self.repo.name}".casefold()
+        return "owner_wide" if any(str(n).casefold() != here for n in names) else "repo_restricted"
 
     # -- capacidades (§3) -----------------------------------------------------------------
 

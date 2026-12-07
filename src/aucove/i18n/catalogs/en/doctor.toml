@@ -82,7 +82,8 @@ fail_no_token = "There is no forge token: it is not in {sources} and `gh auth to
 fail_auth = "The forge rejected the token: it expired or was revoked."
 fail_other = "The identity could not be verified on the forge (`{kind}`)."
 fix_token = "Create the recommended token at {url} (pick the repository by hand) and keep it in `GH_TOKEN`."
-fix_owner_wide = "If its owner is the project's organization, edit it on GitHub (your photo → Settings → Developer settings → Personal access tokens) and choose only this repository under Repository access: there is no need to create another. If its owner is your account, create another one at {url}."
+fix_owner_wide = "If its owner is the project's organization, edit it on GitHub (your photo → Settings → Developer settings → Personal access tokens) and choose only this repository under Repository access: there is no need to create another. Before saving, check that it stays that way, because GitHub may switch back to «All repositories» when you edit a token. If its owner is your account, create another one at {url}."
+fix_owner_wide_own = "Edit it on GitHub (your photo → Settings → Developer settings → Personal access tokens) and choose only this repository under Repository access: there is no need to create another. Before saving, check that it stays that way, because GitHub may switch back to «All repositories» when you edit a token."
 fix_git_email = "Turn on «Keep my email addresses private» on GitHub and run `git config user.email {email}`."
 fix_roles_email = "Ask the lead to change your `email` in `roles.yaml` to {email}."
 

@@ -478,19 +478,24 @@ def test_responses_without_validators_are_not_cached() -> None:
 
 def test_identity_fine_grained_scope_is_measured_on_refresh(tmp_path: Path) -> None:
     # 08 §5.2: GET /user/repos lo hace doctor (refresh=True); las demás operaciones no lo pagan
-    api = Api().on("GET", "/user", user("Ana-Garcia", 5829301)).on("GET", "/user/repos", [{"id": 1}])
+    here = {"id": 1, "full_name": "Lab/Articulo"}  # el del proyecto, sin distinguir mayúsculas
+    api = Api().on("GET", "/user", user("Ana-Garcia", 5829301)).on("GET", "/user/repos", [here])
     ident = make(api, cache=Store(tmp_path)).identity()
     assert (ident.login, ident.id, ident.kind) == ("Ana-Garcia", 5829301, "user")
     assert (ident.token_kind, ident.token_scope, ident.oauth_scopes) == ("fine_grained_pat", "unknown", None)
     assert not api.calls("GET", "/user/repos")
     assert make(api, cache=Store(tmp_path)).identity(refresh=True).token_scope == "repo_restricted"
+    assert dict(api.calls("GET", "/user/repos")[0].url.params) == {"visibility": "private", "per_page": "2"}
     later = GitHubAdapter(  # vencida la identidad, se renueva sin medir y conserva lo medido
         REPO, token=FG, ci=False, cache=Store(tmp_path), http_transport=httpx2.MockTransport(api),
         now=lambda: NOW + timedelta(hours=25),
     )
     assert later.identity().token_scope == "repo_restricted"
-    api = Api().on("GET", "/user", user()).on("GET", "/user/repos", [{"id": 1}, {"id": 2}])
-    assert make(api).identity(refresh=True).token_scope == "owner_wide"
+    other = {"id": 2, "full_name": "lab/notas"}
+    for repos, scope in (([], "repo_restricted"), ([here, other], "owner_wide"), ([other], "owner_wide"),
+                         ([{"id": 1}], "unknown"), ({"id": 1}, "unknown")):
+        api = Api().on("GET", "/user", user()).on("GET", "/user/repos", repos)
+        assert make(api).identity(refresh=True).token_scope == scope, repos
 
 
 def test_server_time_is_the_date_header_of_the_last_response() -> None:

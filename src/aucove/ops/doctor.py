@@ -18,7 +18,7 @@ REQ-PERM-61). El token de uso diario no lee los secretos.
 en orden y solo con ``GET`` (08-forja §7.5):
 
 1. ``identity(refresh=True)``: la cuenta del token y su clasificación (08 §5.2; con un token
-   fine-grained, ``GET /user/repos``). Check ``identity``: el tipo de token (10-seguridad
+   fine-grained, ``GET /user/repos`` con los privados). Check ``identity``: el tipo de token (10-seguridad
    REQ-SEC-29, con el enlace del token recomendado de REQ-SEC-27), su alcance
    (``W_AUTH_BROAD_TOKEN``, REQ-FORGE-39; ``W_AUTH_WORKFLOW_SCOPE``, REQ-FORGE-40) y los correos
    de los commits y de ``roles.yaml``, que tienen que ser la dirección noreply (00-marco D-44).
@@ -204,6 +204,11 @@ EXPIRE_FILE = EXPIRE_WORKFLOW.rsplit("/", 1)[-1]
 EXPIRE_STALE = timedelta(days=2)  # 09-ci REQ-CI-31
 
 
+# El fix puede llevar el enlace prellenado del token, de más de 200 caracteres, y juntar varios
+# arreglos: con el límite de los mensajes, el enlace salía cortado.
+FIX_MAX = 1000
+
+
 @dataclass(frozen=True)
 class Check:
     """Un elemento de ``data_doctor.checks``."""
@@ -218,7 +223,7 @@ class Check:
             "id": self.id,
             "status": self.status,
             "message": clip(self.message, MAX_TEXT),
-            "fix": clip(self.fix, MAX_TEXT) if self.fix is not None else None,
+            "fix": clip(self.fix, FIX_MAX) if self.fix is not None else None,
         }
 
 
@@ -848,7 +853,10 @@ class _Doctor:
             fixes.append(t("doctor.identity.fix_token", url=link))
         elif ident.token_scope == "owner_wide":
             problems.append(t("doctor.identity.warn_owner_wide"))
-            fixes.append(t("doctor.identity.fix_owner_wide", url=link))  # basta con editarlo, salvo si es de tu cuenta
+            # En el repo de tu cuenta basta con editarlo; en el de una organización, si el propietario
+            # del token es tu cuenta, hay que crear otro (el propietario no se cambia).
+            own = same_login(self._repo().partition("/")[0], ident.login)
+            fixes.append(t("doctor.identity.fix_owner_wide_own" if own else "doctor.identity.fix_owner_wide", url=link))
         if ident.token_scope == "broad":  # REQ-FORGE-39
             self.warnings.append(
                 make_warning("W_AUTH_BROAD_TOKEN", t, details={"reason": "token_scope", "token_kind": ident.token_kind})
