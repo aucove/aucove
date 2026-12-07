@@ -4,6 +4,12 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `status` and `get_status` said `review: approved` for every merged task, even when its PR had no approval (#40). `status` derives a merged task with what it reads in bulk, without the reviews of its PR, and `derive_state` set `approved` to true in the `merged` branch (04-tareas §1.5). Now `derive_state` does not evaluate the approval of a merged task (REQ-TASK-6), and its `review` is `unknown`, like its CI; with `mode: individual`, where nobody reviews, it is `none` (05-operaciones §9.6). The `review` of `pr_brief` in `result.schema.json` gains the value `unknown`. The approval record that the CI seals (11-trazabilidad §4.2) was not affected: it reads the reviews on its own.
+
 ## [0.1.0rc8] - 2026-11-27
 
 Eighth preliminary release of `0.1.0`. It fixes two CI failures of 0.1.0rc7 and earlier, both caused by `actions/checkout` not creating `origin/HEAD`: `aucove/validate` failed in every PR that changed `core_pin`, and the scheduled `aucove/expire-claims` job failed every day (#31). An existing project gets both fixes when it moves to this version (02-convencion §11), without changing its workflows. The README now says to close the agent's app before installing or updating aucove: on Windows, with the app open, the update failed halfway and left aucove broken (#32).

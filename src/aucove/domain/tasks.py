@@ -368,8 +368,8 @@ def derive_state(s: TaskSnapshot) -> Derived:
         if s.issue_state == "open":
             an.append("reopened_after_merge" if s.state_reason == "reopened"
                       else "issue_open_after_merge")
-        return Derived("merged", merged[-1].author, "pr_author", merged[-1].number, True,
-                       tuple(an), acc)
+        return Derived("merged", merged[-1].author, "pr_author", merged[-1].number, False,
+                       tuple(an), acc)  # sin evaluar la aprobación (REQ-TASK-6)
     if s.issue_state == "closed":  # 2. cancelada
         if s.state_reason not in ("not_planned", "duplicate"):
             an.append("closed_without_merged_pr")

@@ -55,7 +55,7 @@ El estado no se guarda (D-11): se calcula con una función pura sobre una instan
 - **REQ-TASK-4.** `derive_state` DEBE ser una función pura: la misma instantánea produce siempre el mismo resultado, sin E/S ni lectura del reloj.
 - **REQ-TASK-5.** Solo cuentan los PR cuyo repositorio de origen es el mismo repo; los PR desde forks se ignoran y se reportan (`fork_pr_ignored`). v0.1 supone que todas las personas tienen escritura en el repo (06-permisos).
 - **REQ-TASK-80.** Desde H3, con `format: latex`, el editor del artículo cuenta como revisor en los PR que tocan el LaTeX (R2 de 06-permisos §3.2; 00-marco D-56), así que su `CHANGES_REQUESTED` también lleva la tarea a `changes_requested`. En `mode: individual` (00-marco D-57) nadie revisa: la tarea pasa de `in_review` a `merged` cuando la persona integra, sin `changes_requested`.
-- **REQ-TASK-6.** La aprobación no es un estado: `in_review` expone `approved: true|false` como dato informativo; los requisitos para integrar los define 06-permisos.
+- **REQ-TASK-6.** La aprobación no es un estado: `in_review` expone `approved: true|false` como dato informativo; los requisitos para integrar los define 06-permisos. En `merged`, `derive_state` no la evalúa y deja `approved: false`: una tarea integrada se deriva con lo leído en bloque, sin las revisiones de su PR (05-operaciones §9.6).
 - **REQ-TASK-7.** `merged` es terminal. Rehacer una tarea integrada (por ejemplo, tras una reversión) DEBE hacerse con una tarea nueva que enlace a la anterior.
 
 ### 1.3 Autoridad sobre etiquetas y marcadores
@@ -275,8 +275,8 @@ def derive_state(s: TaskSnapshot) -> Derived:
         if s.issue_state == "open":
             an.append("reopened_after_merge" if s.state_reason == "reopened"
                       else "issue_open_after_merge")
-        return Derived("merged", merged[-1].author, "pr_author", merged[-1].number, True,
-                       tuple(an), acc)
+        return Derived("merged", merged[-1].author, "pr_author", merged[-1].number, False,
+                       tuple(an), acc)                            # sin evaluar la aprobación (REQ-TASK-6)
     if s.issue_state == "closed":                                 # 2. cancelada
         if s.state_reason not in ("not_planned", "duplicate"): an.append("closed_without_merged_pr")
         if s.ref is not None: an.append("ref_on_closed_issue")

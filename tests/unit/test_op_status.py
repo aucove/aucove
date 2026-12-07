@@ -77,6 +77,9 @@ def test_states_owners_and_pr_briefs(world: World) -> None:
     assert tasks[12]["claimed_by"] == "carla" and tasks[12]["branch"] == "task/12" and tasks[12]["pr"] is None
     assert tasks[13]["pr"] == {"number": 50, "url": tasks[13]["pr"]["url"], "draft": False, "ci": "unknown",  # type: ignore[index]
                                "review": "pending"}
+    # Integrada: no se leen los checks ni las revisiones de su PR (05 §9.6; #40).
+    assert tasks[14]["pr"] == {"number": 51, "url": tasks[14]["pr"]["url"], "draft": False, "ci": "unknown",  # type: ignore[index]
+                               "review": "unknown"}
     assert tasks[11]["plan_refs"] == ["RQ-1"] and tasks[11]["claimed_by"] is None
     assert tasks[12]["expires_at"] == "2026-10-22T07:00:00Z"  # último push + 14 días (04 §4.2)
     data = env["data"]
@@ -243,6 +246,7 @@ def test_render_text(world: World) -> None:
     text = render_text(world.run("status"), translator("es"))
     assert "Identidad: @carla (researcher)." in text
     assert "#13 [en revisión] @bruno · partes: results · Tabla 2 (PR #50: CI unknown, revisión pending)" in text
+    assert "Integrada (PR #51: CI unknown, revisión unknown)" in text
 
 
 # -- evidencia (REQ-OPS-66) ----------------------------------------------------------------

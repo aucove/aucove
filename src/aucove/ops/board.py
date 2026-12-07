@@ -10,7 +10,10 @@ abierto de una tarea, sus revisiones y sus checks (sin ese detalle si hay más d
 instantánea completa de 04 §1.1, salvo en las tareas terminadas:
 
 - Una tarea integrada o cancelada se deriva con lo leído en bloque: ``derive_state``
-  llega a ``merged`` o ``cancelled`` antes de mirar eventos o marcadores (04 §1.5).
+  llega a ``merged`` o ``cancelled`` antes de mirar eventos o marcadores (04 §1.5). Como
+  no se leen los checks ni las revisiones de su PR, el ``ci`` y la ``review`` de una tarea
+  integrada son ``unknown``; con ``mode: individual``, la ``review`` es ``none``, porque
+  nadie revisa (05 §9.6; 04-tareas REQ-TASK-80).
 - Una tarea activa (``proposed`` a ``expired``) se deriva con ``collect_task`` y un
   ``Prefetch``, que solo agrega las lecturas propias de la tarea. El resultado queda en
   ``.aucove/cache/tasks/<n>.json`` con una **huella** de lo leído en bloque (el Issue con
@@ -94,6 +97,7 @@ FLAG_LABELS = frozenset(
      "flag:instructions", "ack:overlap", "review:model"}
 )
 CiState = Literal["success", "failure", "pending", "unknown"]
+ReviewState = Literal["approved", "changes_requested", "pending", "none", "unknown"]
 
 
 def _iso(moment: datetime | None) -> str | None:
@@ -127,7 +131,7 @@ class PrView:
     url: str
     draft: bool
     ci: CiState
-    review: Literal["approved", "changes_requested", "pending", "none"]
+    review: ReviewState
     state: str  # open | closed
     merged: bool
     merged_at: str | None
@@ -280,7 +284,7 @@ def _pr_from(raw: object) -> PrView | None:
     ci = _str(raw, "ci")
     review = _str(raw, "review")
     if ci not in ("success", "failure", "pending", "unknown") or review not in (
-        "approved", "changes_requested", "pending", "none"
+        "approved", "changes_requested", "pending", "none", "unknown"
     ):
         raise _Bad("pr")
     return PrView(
@@ -612,9 +616,11 @@ def write_task_cache(
         return
 
 
-def _review_of(d: _Derivation, pr: PullRequest | None) -> Literal["approved", "changes_requested", "pending", "none"]:
+def _review_of(d: _Derivation, pr: PullRequest | None, *, individual: bool) -> ReviewState:
     if pr is None:
         return "none"
+    if d.state == "merged":  # sin leer sus revisiones; en modo individual nadie revisa (05 §9.6)
+        return "none" if individual else "unknown"
     if d.state == "changes_requested":
         return "changes_requested"
     if d.approved:
@@ -624,7 +630,9 @@ def _review_of(d: _Derivation, pr: PullRequest | None) -> Literal["approved", "c
     return "none"
 
 
-def _pr_view(d: _Derivation, pulls: Sequence[PullRequest], checks: Mapping[int, CiState]) -> PrView | None:
+def _pr_view(
+    d: _Derivation, pulls: Sequence[PullRequest], checks: Mapping[int, CiState], *, individual: bool
+) -> PrView | None:
     if d.pr is None:
         return None
     pr = next((p for p in pulls if p.number == d.pr), None)
@@ -635,7 +643,7 @@ def _pr_view(d: _Derivation, pulls: Sequence[PullRequest], checks: Mapping[int, 
         url=pr.url,
         draft=pr.draft,
         ci=checks.get(pr.number, "unknown"),
-        review=_review_of(d, pr),
+        review=_review_of(d, pr, individual=individual),
         state=pr.state,
         merged=pr.merged,
         merged_at=_iso(pr.merged_at),
@@ -770,7 +778,7 @@ def refresh(
                 sections=d.sections if d.owner is not None else body.sections,
                 plan_refs=tuple(body.spec.get("plan_refs", ())) if body.spec is not None else (),  # type: ignore[arg-type]
                 branch=task_branch(n) if ref is not None else None,
-                pr=_pr_view(d, tp, checks),
+                pr=_pr_view(d, tp, checks, individual=cfg.mode == "individual"),
                 flags=tuple(sorted(x for x in issue.labels if x in FLAG_LABELS)),
                 anomalies=d.anomalies,
                 updated_at=_iso(max([issue.updated_at, *(p.updated_at for p in tp)])) or "",

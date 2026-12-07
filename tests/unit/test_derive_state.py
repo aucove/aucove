@@ -162,7 +162,7 @@ STATE_ROWS = [
     row("changes", snap(labels={"task"}, ref=True, pr="ready", reviews=["CHANGES_REQUESTED"]),
         "changes_requested", ("missing_acceptance",)),
     row("merged", snap(labels={"task"}, pr="merged", issue="closed"), "merged",
-        owner=OWNER, source="pr_author", pr=PR_NUMBER, approved=True),
+        owner=OWNER, source="pr_author", pr=PR_NUMBER, approved=False),  # sin evaluar (REQ-TASK-6; #40)
     row("expired", snap(labels={"task", "state:expired"}, ref=True,
                         label_events=[("state:expired", "labeled", CI_ACTOR)]),
         "expired", ("missing_acceptance",), owner=OWNER),
@@ -632,7 +632,7 @@ def test_invariants(s: TaskSnapshot) -> None:
     if state not in ACTIVE | {"merged"}:
         assert (d.owner, d.owner_source, d.pr, d.approved) == (None, None, None, False)
     if d.approved:
-        assert state in ("in_review", "merged")
+        assert state == "in_review"  # REQ-TASK-6: en `merged` no se evalúa (#40)
     if state in ("in_review", "changes_requested"):
         assert d.pr is not None
     assert d.accepted_by == accepted_by(s)
