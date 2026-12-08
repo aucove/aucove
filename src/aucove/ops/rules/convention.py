@@ -225,6 +225,11 @@ _URL: Final[re.Pattern[str]] = re.compile(r"https?://[^\s<>()\[\]|`\"']+", re.IG
 # 02 §6.4: provenance.yaml.
 PROV_TOP_KEYS: Final[frozenset[str]] = frozenset({"version", "outputs"})
 PROV_ENTRY_KEYS: Final[frozenset[str]] = frozenset({"path", "kind", "generator", "inputs", "credit"})
+# Cada elemento de inputs: un dataset, con la huella opcional del archivo crudo (REQ-CONV-58), o una ruta.
+PROV_INPUT_KEYS: Final[tuple[frozenset[str], ...]] = (
+    frozenset({"dataset"}), frozenset({"dataset", "sha256"}), frozenset({"path"}),
+)
+_SHA256_HEX: Final[re.Pattern[str]] = re.compile(r"[0-9a-f]{64}")
 PROV_KINDS: Final[tuple[str, ...]] = ("figure", "table", "data")
 _PROV_FIGURES: Final[tuple[str, ...]] = (".pdf", ".png", ".jpg", ".jpeg")
 
@@ -1147,12 +1152,15 @@ def _provenance_entries(raw: object, report: _Problems, files: frozenset[str], d
             continue
         for j, item in enumerate(inputs):
             iptr = f"{ptr}/inputs/{j}"
-            if not isinstance(item, dict) or len(item) != 1 or next(iter(item)) not in ("dataset", "path"):
+            if not isinstance(item, dict) or frozenset(item) not in PROV_INPUT_KEYS:
                 report(iptr, "input")
             elif "dataset" in item:
                 dataset = item["dataset"]
                 if not isinstance(dataset, str) or dataset not in datasets:
                     report(f"{iptr}/dataset", "dataset", dataset=dataset if isinstance(dataset, str) else shown(dataset))
+                digest = item.get("sha256")
+                if "sha256" in item and not (isinstance(digest, str) and _SHA256_HEX.fullmatch(digest)):
+                    report(f"{iptr}/sha256", "sha256")
             else:
                 irel = section_rel(item["path"])
                 if irel is None:

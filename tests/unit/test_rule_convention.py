@@ -241,6 +241,7 @@ def prov_files(provenance: str | None) -> dict[str, Change]:
 
 
 PROV_EXAMPLE = fixture("provenance", "example-02.yaml")
+PROV_SHA256 = "23cd13074f6d0cc855ed831e4063e46bf00ffcf214b84c30c7188ad19d40dd2b"  # la huella del ejemplo
 LICENSES_BLOCK = "licenses:\n  text: CC-BY-4.0\n  code: MIT-0\n  data: CC0-1.0\n"
 # format: none (D-43): project.yaml del render none y lo que la variante none no trae.
 NONE_PROJECT: Callable[[str], str] = project_yaml_without_manuscript
@@ -891,8 +892,13 @@ def test_credential_params_cover_the_list_of_req_conv_55() -> None:
         (lambda t: t.replace("generator: manual", "generator: analysis/otro.py"), "generator_missing"),
         (lambda t: t.replace('credit: "OpenStreetMap contributors, ODbL"', 'credit: "  "'), "credit"),
         (lambda t: t.replace("    generator: manual\n", "    generator: manual\n    inputs: x\n"), "inputs"),
-        (lambda t: t.replace("      - dataset: school-survey", "      - {dataset: school-survey, path: x}"), "input"),
+        (lambda t: t.replace("      - dataset: school-survey", "      - path: x\n        dataset: school-survey"), "input"),
         (lambda t: t.replace("dataset: school-survey", "dataset: otro"), "dataset"),
+        # REQ-CONV-58: sha256 solo junto a dataset, en hex y en minúsculas (#39)
+        (lambda t: t.replace("counts.csv\n", f"counts.csv\n        sha256: {PROV_SHA256}\n"), "input"),
+        (lambda t: t.replace(PROV_SHA256, PROV_SHA256.upper()), "sha256"),
+        (lambda t: t.replace(PROV_SHA256, PROV_SHA256[:40]), "sha256"),
+        (lambda t: t.replace(PROV_SHA256, "1234"), "sha256"),
         (lambda t: t.replace("path: analysis/derived/counts.csv", "path: analysis/derived/otro.csv"), "input_missing"),
     ],
 )
@@ -908,7 +914,7 @@ def test_provenance_problems(render: Mapping[str, Mapping[str, bytes]], change: 
 def test_provenance_example_lines_and_missing_outputs(render: Mapping[str, Mapping[str, bytes]]) -> None:
     findings = run_on_render(render, prov_files(PROV_EXAMPLE.replace("generator: manual", "generator: analysis/otro.py")))
     [invalid] = of(findings, "conv.provenance.invalid")
-    assert invalid.line == 12  # la línea de generator en el ejemplo de 02 §6.4
+    assert invalid.line == 13  # la línea de generator en el ejemplo de 02 §6.4
     # counts.csv de analysis/derived/ no tiene entrada propia en el ejemplo: aviso, no error
     assert [f.path for f in of(findings, "conv.provenance.missing")] == [SECTION + "analysis/derived/counts.csv"]
 

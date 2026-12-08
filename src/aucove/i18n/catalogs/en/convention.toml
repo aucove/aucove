@@ -43,8 +43,9 @@ generator = "`generator` must be `manual`, `external` or a script in `analysis/`
 generator_missing = "the generator {file} does not exist in the part folder"
 credit = "`credit` is missing or empty (required with `generator: external`)"
 inputs = "`inputs` must be a list"
-input = "each item of `inputs` must have only `dataset` or only `path`"
+input = "each item of `inputs` must have `dataset`, with an optional `sha256`, or only `path`"
 dataset = "the dataset '{dataset}' is not declared in `data/README.md`"
+sha256 = "`sha256` must be the SHA-256 of the raw file in lowercase hex (64 characters)"
 input_missing = "the input {file} does not exist in the part folder"
 
 [convention.notebook]

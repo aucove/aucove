@@ -1,4 +1,4 @@
-# Ejemplo de 02-convencion §6.4 (el crédito va sin el signo de copyright).
+# Ejemplo de 02-convencion §6.4 (el crédito va sin el signo de copyright y la huella va completa).
 version: 1
 outputs:
   - path: figures/sample-sizes.pdf      # relativa a la carpeta de la sección
@@ -6,6 +6,7 @@ outputs:
     generator: analysis/sample_sizes.py # ruta en analysis/, o "manual", o "external"
     inputs:
       - dataset: school-survey          # id de data/README.md
+        sha256: 23cd13074f6d0cc855ed831e4063e46bf00ffcf214b84c30c7188ad19d40dd2b  # opcional: huella del archivo crudo usado
       - path: analysis/derived/counts.csv
   - path: figures/flowchart.pdf
     kind: figure
