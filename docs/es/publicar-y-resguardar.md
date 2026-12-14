@@ -158,7 +158,11 @@ Usa el PDF que el CI compiló para ese commit: en GitHub, Actions → la corrida
 
 ### 4. Crea el espejo público
 
-Un repo nuevo y público con la historia hasta la etiqueta, sin Issues ni comentarios, porque los comentarios de los sellos guardan datos que deben seguir privados. Primero crea en GitHub el repo vacío (New repository, Public, sin README); aquí se llama `ising-diluido-v1`. Después:
+Un repo nuevo y público con la historia hasta la etiqueta, sin Issues ni comentarios, porque los comentarios de los sellos guardan datos que deben seguir privados. Primero crea en GitHub el repo vacío (New repository, Public, sin README); aquí se llama `ising-diluido-v1`.
+
+Antes del primer push, desactiva Actions en el espejo: en ese repo, Settings → Actions → General, elige «Disable actions» y pulsa Save. La copia trae los workflows del proyecto, que en el espejo correrían con el push, cada día y con cada PR que abra cualquier persona, y ahí no tienen nada que hacer.
+
+Después:
 
 ```bash
 git clone --branch v1-preprint --single-branch https://github.com/labfe/ising-diluido.git espejo

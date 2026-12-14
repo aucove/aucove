@@ -4,6 +4,12 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
+## [Unreleased]
+
+### Changed
+
+- "Publish and safeguard" says to turn off Actions in the public mirror before the first push (11-trazabilidad §8.9). The copy brings the project's workflows, which in the mirror would run on the push, every day and on every PR anyone opens.
+
 ## [0.1.0rc9] - 2026-12-08
 
 Ninth preliminary release of `0.1.0`. `status` and `get_status` no longer say that a merged task was approved when nobody approved its PR (#40), `doctor` no longer warns about a fine-grained token limited to the project's repository when the account has public repositories (#41), and `validate` accepts the SHA-256 of the raw data next to a `dataset` in `provenance.yaml` (#39). The lock of the release brings `pyyaml` 6.0.4.

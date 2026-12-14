@@ -158,7 +158,11 @@ Use the PDF that CI built for that commit: on GitHub, Actions → the run of tha
 
 ### 4. Create the public mirror
 
-A new public repo with the history up to the tag, without Issues or comments, because the seal comments hold data that must stay private. First create the empty repo on GitHub (New repository, Public, no README); here it is called `ising-diluido-v1`. Then:
+A new public repo with the history up to the tag, without Issues or comments, because the seal comments hold data that must stay private. First create the empty repo on GitHub (New repository, Public, no README); here it is called `ising-diluido-v1`.
+
+Before the first push, turn off Actions in the mirror: in that repo, Settings → Actions → General, choose "Disable actions" and click Save. The copy brings the project's workflows, which in the mirror would run on the push, every day and on every PR anyone opens, and there they have nothing to do.
+
+Then:
 
 ```bash
 git clone --branch v1-preprint --single-branch https://github.com/labfe/ising-diluido.git mirror

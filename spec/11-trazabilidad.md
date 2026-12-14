@@ -805,7 +805,7 @@ Cada persona puede pedir su exportación personal en cada hito y antes de salir 
 
 La checklist de 00-marco D-44 va como plantilla de decisión: IMPI primero si algo puede ser patentable; datos personales y ética; financiador, convenio y titularidad; política de preprints de la revista; consentimiento de los autores, y correos noreply. Esa plantilla incluye además:
 
-- el procedimiento del espejo: un push, hasta la etiqueta del hito, a un repo público nuevo;
+- el procedimiento del espejo: un push, hasta la etiqueta del hito, a un repo público nuevo, con Actions desactivado antes del push, porque la copia trae los workflows del proyecto;
 - el del release en Zenodo y el de Software Heritage;
 - el del depósito cifrado en OSF (00-marco D-47);
 - la NOM-151 opcional (§8.1).
