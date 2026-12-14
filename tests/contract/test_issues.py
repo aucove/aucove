@@ -41,8 +41,9 @@ def _op_id(sandbox: Sandbox) -> str:
 
 @pytest.fixture
 def issue(sandbox: Sandbox) -> Iterator[Issue]:
-    """Issue de prueba; al terminar se cierra como not_planned (08 §10.2)."""
+    """Issue de prueba, ya legible; al terminar se cierra como not_planned (08 §10.2)."""
     created = sandbox.forge.create_issue("ct issue", "body", op_id=_op_id(sandbox))
+    sandbox.settled_issue(created.number)  # justo después de crearla, escribir en ella puede dar 404
     yield created
     sandbox.forge.update_issue(created.number, state="closed", state_reason="not_planned")
 
@@ -195,6 +196,7 @@ def test_create_issue_adds_op_marker_without_dedup(sandbox: Sandbox) -> None:
         assert same_login(one.author, sandbox.lead_login) and one.state == "open" and one.state_reason is None
     finally:
         for created in (one, two):
+            sandbox.settled_issue(created.number)
             sandbox.forge.update_issue(created.number, state="closed", state_reason="not_planned")
 
 

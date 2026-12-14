@@ -40,6 +40,7 @@ from aucove.forge.base import (
     FileChange,
     ForgeAdapter,
     ForgeError,
+    Issue,
     PullRequest,
     Ref,
     RefNamespace,
@@ -69,7 +70,7 @@ SANDBOX_RULESET = "ct-sandbox-base"
 # En un repo público, GitHub abre Issues aunque el token no tenga el permiso Issues (CT-AUTH-01;
 # 00-marco D-68). En uno privado, no.
 OPEN_WITHOUT_PERMISSION = frozenset({"create_issue"})
-LIVE_WAIT_S = 30.0  # lo que GitHub puede tardar en reflejar una escritura en sus listas o en una ref
+LIVE_WAIT_S = 30.0  # lo que GitHub puede tardar en reflejar una escritura en sus listas, una ref o una Issue
 
 
 @dataclass(frozen=True)
@@ -177,6 +178,15 @@ class Sandbox:
         anterior (CT-REF-04). Con el falso, una sola lectura; la prueba compara después.
         """
         return self.eventually(lambda: self.forge.get_ref(branch, namespace=namespace), lambda ref: ref == expected)
+
+    def settled_issue(self, number: int) -> Issue | None:
+        """La Issue recién creada, cuando ya se puede leer: relee hasta encontrarla.
+
+        Justo después de crearla, GitHub a veces responde 404 a una escritura sobre ella (nightly del
+        9/12/2026: ``add_assignees`` en CT-ISS-01), como tarda en reflejarla en sus listas (00-marco
+        D-68). Con el falso, una sola lectura.
+        """
+        return self.eventually(lambda: self.forge.get_issue(number), lambda found: found is not None)
 
     def workflow_fixture(self) -> str:
         """Commit sobre la base que agrega ``.github/workflows/x.yml`` (CT-GIT-03).

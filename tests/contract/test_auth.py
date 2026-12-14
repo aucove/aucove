@@ -119,6 +119,7 @@ def test_ct_auth_01_permission_hints_match_the_table(sandbox: Sandbox) -> None:
     sha = sandbox.claim_commit()
     forge.create_ref(branch, sha)
     issue = forge.create_issue("ct auth-01", "body", op_id=f"ct-{sandbox.run_id}-auth-01")
+    sandbox.settled_issue(issue.number)  # justo después de crearla, escribir en ella puede dar 404
     comment = forge.create_comment(issue.number, "c", op_id=f"ct-{sandbox.run_id}-auth-01-c")
     n = issue.number
     me = sandbox.lead_login
