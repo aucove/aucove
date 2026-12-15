@@ -813,6 +813,8 @@ La checklist de 00-marco D-44 va como plantilla de decisión: IMPI primero si al
 - **REQ-TRACE-86:** Una apertura DEBE registrarse como decisión que enumere la checklist cumplida y la etiqueta del hito.
 - **REQ-TRACE-87:** El espejo público NO DEBE incluir Issues, PR ni comentarios del repo privado, porque llevan aperturas.
 
+Los hitos siguientes suben su etiqueta al mismo espejo, cuyo DOI de concepto identifica el proyecto (00-marco D-44). Lo que pidan los Issues y PR del espejo se hace en el repo privado, en una tarea, porque el espejo no tiene tareas, CI ni sellos, y llega al espejo con el hito siguiente.
+
 ### 8.10 Firma del proyecto (D-72)
 
 Cada proyecto tiene un par de llaves Ed25519 (00-marco D-72). La llave privada firma y la pública verifica. La firma prueba que un registro lo emitió quien tiene la llave privada del proyecto, y su sello (§8.4) prueba desde cuándo existe. No prueba quién escribió cada cambio (§8.1).

@@ -158,7 +158,7 @@ Usa el PDF que el CI compiló para ese commit: en GitHub, Actions → la corrida
 
 ### 4. Crea el espejo público
 
-Un repo nuevo y público con la historia hasta la etiqueta, sin Issues ni comentarios, porque los comentarios de los sellos guardan datos que deben seguir privados. Primero crea en GitHub el repo vacío (New repository, Public, sin README); aquí se llama `ising-diluido-v1`.
+Un repo nuevo y público con la historia hasta la etiqueta, sin Issues ni comentarios, porque los comentarios de los sellos guardan datos que deben seguir privados. Primero crea en GitHub el repo vacío (New repository, Public, sin README); aquí se llama `ising-diluido-publico`.
 
 Antes del primer push, desactiva Actions en el espejo: en ese repo, Settings → Actions → General, elige «Disable actions» y pulsa Save. La copia trae los workflows del proyecto, que en el espejo correrían con el push, cada día y con cada PR que abra cualquier persona, y ahí no tienen nada que hacer.
 
@@ -167,7 +167,7 @@ Después:
 ```bash
 git clone --branch v1-preprint --single-branch https://github.com/labfe/ising-diluido.git espejo
 cd espejo
-git remote set-url origin https://github.com/labfe/ising-diluido-v1.git
+git remote set-url origin https://github.com/labfe/ising-diluido-publico.git
 git push origin HEAD:refs/heads/main
 git push origin v1-preprint
 ```
@@ -186,3 +186,33 @@ En archive.softwareheritage.org, abre «Save code now», pega la dirección del 
 ### 7. Cita el DOI y regístralo
 
 El DOI va en la sección de disponibilidad de datos y código del artículo. Anota con `/decision` la etiqueta, el DOI y la dirección del espejo.
+
+## Después de publicar
+
+El espejo es la copia publicada, no un segundo lugar de trabajo. Nada lo sincroniza con el repo del proyecto: los une la historia, porque los commits del espejo son los mismos que los del proyecto hasta la etiqueta, y la decisión del paso 7, que guarda su dirección. Con un proyecto abierto desde el inicio no hay espejo, y el feedback llega al propio repo.
+
+### Lo que llega al espejo
+
+Cualquiera puede abrir un Issue o un PR en el espejo. Los cambios que pidan se hacen siempre en el repo del proyecto, nunca en el espejo: ahí no hay tareas, permisos, CI ni sellos, el cambio no quedaría sellado y el espejo dejaría de ser la copia del proyecto.
+
+1. En el repo del proyecto, propón una tarea con lo que pide el Issue o el PR, y pon su enlace.
+2. Se hace, se entrega y se integra como cualquier tarea.
+3. Llega al espejo con el siguiente hito. Entonces responde en el Issue o el PR con la etiqueta de la versión que lo trae, y ciérralo.
+
+Un PR del espejo no se integra ahí: su cambio se lleva al proyecto en esa tarea, con el crédito a quien lo propuso.
+
+### Un hito nuevo en el mismo espejo
+
+Cada hito es una apertura nueva: repite los pasos 1 y 2 con otra etiqueta, aquí `v2-revista`, y el 3 si subes otra versión del preprint. Después sube al mismo espejo la historia hasta esa etiqueta:
+
+```bash
+git clone --branch v2-revista --single-branch https://github.com/labfe/ising-diluido.git espejo-v2
+cd espejo-v2
+git remote set-url origin https://github.com/labfe/ising-diluido-publico.git
+git push origin HEAD:refs/heads/main
+git push origin v2-revista
+```
+
+Si alguien cambió el espejo directamente, git rechaza el push: es otra razón para hacer los cambios solo en el proyecto.
+
+Luego crea en el espejo la Release de `v2-revista`, como en el paso 5: Zenodo le da a esa versión su propio DOI, y el DOI de concepto pasa a apuntar a ella. Repite el paso 6 y registra con `/decision` la etiqueta y el DOI nuevo.

@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 
 - "Publish and safeguard" says to turn off Actions in the public mirror before the first push (11-trazabilidad §8.9). The copy brings the project's workflows, which in the mirror would run on the push, every day and on every PR anyone opens.
+- "Publish and safeguard" has a new section, "After publishing". The changes that Issues and PRs in the mirror ask for are made in the project's repo, in a task, and reach the mirror with the next milestone, which is pushed to the same mirror: its concept DOI identifies the project (11-trazabilidad §8.9). The example mirror is now called `ising-diluido-public`, without `-v1`.
 
 ## [0.1.0rc9] - 2026-12-08
 

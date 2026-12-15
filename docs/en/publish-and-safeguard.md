@@ -158,7 +158,7 @@ Use the PDF that CI built for that commit: on GitHub, Actions → the run of tha
 
 ### 4. Create the public mirror
 
-A new public repo with the history up to the tag, without Issues or comments, because the seal comments hold data that must stay private. First create the empty repo on GitHub (New repository, Public, no README); here it is called `ising-diluido-v1`.
+A new public repo with the history up to the tag, without Issues or comments, because the seal comments hold data that must stay private. First create the empty repo on GitHub (New repository, Public, no README); here it is called `ising-diluido-public`.
 
 Before the first push, turn off Actions in the mirror: in that repo, Settings → Actions → General, choose "Disable actions" and click Save. The copy brings the project's workflows, which in the mirror would run on the push, every day and on every PR anyone opens, and there they have nothing to do.
 
@@ -167,7 +167,7 @@ Then:
 ```bash
 git clone --branch v1-preprint --single-branch https://github.com/labfe/ising-diluido.git mirror
 cd mirror
-git remote set-url origin https://github.com/labfe/ising-diluido-v1.git
+git remote set-url origin https://github.com/labfe/ising-diluido-public.git
 git push origin HEAD:refs/heads/main
 git push origin v1-preprint
 ```
@@ -186,3 +186,33 @@ On archive.softwareheritage.org, open "Save code now", paste the mirror's addres
 ### 7. Cite the DOI and record it
 
 The DOI goes in the data and code availability section of the paper. Record the tag, the DOI and the mirror's address with `/decision`.
+
+## After publishing
+
+The mirror is the published copy, not a second place to work. Nothing syncs it with the project's repo: what ties them is the history, because the mirror's commits are the same as the project's up to the tag, and the decision of step 7, which keeps its address. With a project open from the start there is no mirror, and feedback reaches the repo itself.
+
+### What reaches the mirror
+
+Anyone can open an Issue or a PR in the mirror. The changes they ask for are always made in the project's repo, never in the mirror: there are no tasks, permissions, CI or seals there, the change would not be sealed and the mirror would stop being the project's copy.
+
+1. In the project's repo, propose a task with what the Issue or the PR asks for, and add its link.
+2. It is done, submitted and merged like any other task.
+3. It reaches the mirror with the next milestone. Then reply in the Issue or the PR with the tag of the version that brings it, and close it.
+
+A PR in the mirror is not merged there: its change is brought into the project in that task, with credit to whoever proposed it.
+
+### A new milestone in the same mirror
+
+Each milestone is a new opening: repeat steps 1 and 2 with another tag, here `v2-journal`, and step 3 if you upload another version of the preprint. Then push the history up to that tag to the same mirror:
+
+```bash
+git clone --branch v2-journal --single-branch https://github.com/labfe/ising-diluido.git mirror-v2
+cd mirror-v2
+git remote set-url origin https://github.com/labfe/ising-diluido-public.git
+git push origin HEAD:refs/heads/main
+git push origin v2-journal
+```
+
+If someone changed the mirror directly, git rejects the push: one more reason to make changes only in the project.
+
+Then create the `v2-journal` Release in the mirror, as in step 5: Zenodo gives that version its own DOI, and the concept DOI now points to it. Repeat step 6 and record the tag and the new DOI with `/decision`.
