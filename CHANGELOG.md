@@ -4,7 +4,9 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
-## [Unreleased]
+## [0.1.0rc10] - 2026-12-23
+
+Tenth preliminary release of `0.1.0`. A squash commit no longer loses its trailers when GitHub wraps the description of the PR (#47), `doctor` detects that Codex does not pass the GitHub token to aucove (#52), and `status` and `review list` mark the overdue reviews (#48). The lock of the release brings `cryptography` 51.0.1, `httpx2` 2.18.1 and `pyyaml` 6.0.5.
 
 ### Changed
 
@@ -16,6 +18,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A squash commit lost its whole trailer block for aucove when GitHub wrapped its `Signed-off-by` line (#47). GitHub wraps the PR description at 72 columns when it uses it as the squash message, and the email of the sign-off often ended up on a line of its own. `parse_trailers` then rejected the paragraph, so the commit had no `Task`, `AI-Use`, `Assisted-by` or `Signed-off-by`. It now undoes that wrap, also in commits that are already merged (11-trazabilidad REQ-TRACE-30). What a merge really loses, for example because someone rewrote the message, is now noted once on the PR: `aucove/base-audit` only reported it in a check that ends green (REQ-TRACE-41). The lead's guide says not to change the message that GitHub proposes.
 - In Codex, aucove had no GitHub token when `.codex/config.toml` did not name its variable, and nothing said so (#52). Codex passes an MCP server a few basic variables and the ones its configuration names, so without `env_vars = ["GH_TOKEN"]` the tools were listed, but `get_context` answered "No network" and `get_status` failed with `E_AUTH_NOT_AUTHENTICATED`. Now, when that file declares the `aucove` server, the `mcp_config` check of `doctor` warns if it does not pass the variable that holds the token, and gives the missing line, with the name of the variable and never its value (05-operaciones §9.2). Run from Codex, `doctor` no longer only says to create another token. `get_context` says that the token is missing or was rejected, instead of blaming the network (REQ-OPS-43), and the hint of `E_AUTH_NOT_AUTHENTICATED` points to `doctor`. "Setting up aucove with your agent" has a new section, "If you use Codex", with the file to add and, apart from the token, the project trust that Codex needs to read it.
 - `review.sla_hours` had no effect: nothing read it, so no PR was ever marked as overdue (#48). Now `status` and `review list` say with `review_overdue` which PRs have waited longer than that (72 hours by default) since their last submission and, from twice that time, `ask_review_from` gives the deputy to ask for the review (06-permisos REQ-PERM-49). The text views and the start screen show it too. The clock stops when the PR is approved or gets changes requested, and there is none with `mode: individual`. The `age_h` of `review list` now follows the same clock; it counted from the last activity of the PR, so any comment set it back to zero.
+
+### Security
+
+- `requirements-lock.txt`, the lock published with the release that the README installs with, pins `pyyaml` 6.0.5 instead of 6.0.4. That version limits the length of base-60 integers, which a crafted YAML file could use for a denial of service (CVE-2026-142207). aucove was not exposed: the YAML of a project goes through its strict loader, which only reads decimal numbers (03-esquemas §2.1).
 
 ## [0.1.0rc9] - 2026-12-08
 
