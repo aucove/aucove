@@ -252,7 +252,9 @@ Hechos verificados en settings-reference:
 
 Comportamiento de git, verificado en su documentación y probado con git 2.54: el bloque de trailers es el último párrafo y debe ir precedido de una línea en blanco; las claves se comparan sin distinguir mayúsculas; `git log --format='%(trailers:key=Task,valueonly)'` ignora las líneas `---`, pero `git interpret-trailers --parse`, leyendo de la entrada estándar, las toma como separador y pierde los trailers salvo que se use `--no-divider`. Si al final hay un párrafo aparte de `Co-authored-by`, el bloque anterior deja de contar como trailers.
 
-- **REQ-TRACE-30:** El analizador del núcleo DEBE tomar como bloque de trailers el último párrafo del mensaje. Si ese párrafo solo contiene `Co-authored-by` o `Claude-Session` y el párrafo anterior está formado solo por trailers, DEBE unir ambos.
+Comportamiento de GitHub, no documentado y medido el 23/12/2026 en PR de dos repositorios públicos: al usar la descripción del PR como mensaje del squash, parte a 72 columnas las líneas más largas, salvo las de un bloque de código. Corta en el último espacio que cabe, cuenta caracteres y no agrega sangría. Un `Signed-off-by` con nombre y correo *noreply* suele pasar de 72, y su correo queda solo en la línea siguiente.
+
+- **REQ-TRACE-30:** El analizador del núcleo DEBE tomar como bloque de trailers el último párrafo del mensaje. Si ese párrafo solo contiene `Co-authored-by` o `Claude-Session` y el párrafo anterior está formado solo por trailers, DEBE unir ambos. Antes DEBE unir los trailers que GitHub partió: una línea continúa la anterior, de 72 columnas o menos, si su primera palabra no cabía en ella y si no es un trailer o el trailer anterior quedó sin valor.
 - **REQ-TRACE-31:** El analizador DEBE comparar claves sin distinguir mayúsculas, ignorar claves desconocidas y no tratar `---` como separador. Si usa `git interpret-trailers`, DEBE pasar `--no-divider`. El analizador DEBE normalizar `\r\n` a `\n` antes de extraer trailers.
 - **REQ-TRACE-32:** `validate_trailers(message, context)` DEBE implementar los tres contextos y los errores de la tabla siguiente.
 
@@ -399,7 +401,7 @@ El formato del bloque legible por máquina, sus delimitadores y las secciones de
 ### 3.4 Verificaciones y orden de lectura
 
 - **REQ-TRACE-40:** El check `traceability` (09-ci) DEBE ejecutarse al abrir, editar y actualizar el PR, validar su cuerpo en el contexto `pr-body` y comprobar que el bloque coincide con el front matter de la nota de sesión.
-- **REQ-TRACE-41:** Después de cada push a la rama base, CI DEBE validar el commit de squash en el contexto `squash-commit`, en el job `aucove/base-audit` (09-ci §7), y reportar las diferencias, que ya no puede bloquear.
+- **REQ-TRACE-41:** Después de cada push a la rama base, CI DEBE validar el commit de squash en el contexto `squash-commit`, en el job `aucove/base-audit` (09-ci §7), y reportar las diferencias, que ya no puede bloquear. Como ese check termina en verde, los errores DEBE comentarlos además en el PR, una vez por commit.
 - **REQ-TRACE-42:** Los generadores de reportes DEBEN leer la traza en este orden y marcar `trace_conflict` cuando las fuentes difieran: (1) front matter de la nota de sesión en el árbol integrado; (2) trailers del commit de squash; (3) objeto `trace` del PR, vía API; (4) trailers de los commits del PR, vía API.
 
 ## 4. Libro de aprobaciones
@@ -919,7 +921,7 @@ Quedan para v0.2, como operaciones o automatismos del núcleo: `aucove evidence 
 - **S-7 (09-ci):** El check `traceability` implementa REQ-TRACE-40, y el job posterior al push `aucove/base-audit` implementa REQ-TRACE-41. Ninguno escribe en la base.
 - **S-8 (02-convencion):** Define las rutas de `code` y `data` para `REUSE.toml`, clasifica `LICENSE`, `LICENSES/**` y `REUSE.toml` como `lead`, y reserva `records/approvals/` como `lead` en la convención 0.1 (02-convencion §13).
 - **S-9 (04-tareas):** Si `update` integra la base, lo hace con un commit de merge o con rebase. Los commits de merge y los commits vacíos (como el de `claim`) quedan fuera de la agregación.
-- **S-10 (12-mvp):** Las pruebas cubren el analizador (incluidos `---` y un párrafo final de `Co-authored-by`), la agregación y un squash real en GitHub para confirmar (a) dónde agrega los `Co-authored-by` (Q-TRACE-2), (b) que `<!-- aucove:pr-meta-begin v1 -->` y `<!-- aucove:pr-meta-end v1 -->` llegan intactos al mensaje y (c) si el mensaje contiene `\r\n`.
+- **S-10 (12-mvp):** Las pruebas cubren el analizador (incluidos `---` y un párrafo final de `Co-authored-by`), la agregación y un squash real en GitHub para confirmar (a) dónde agrega los `Co-authored-by` (Q-TRACE-2), (b) que `<!-- aucove:pr-meta-begin v1 -->` y `<!-- aucove:pr-meta-end v1 -->` llegan intactos al mensaje, (c) si el mensaje contiene `\r\n` y (d) que un bloque partido a 72 columnas se lee entero (REQ-TRACE-30).
 
 ## 11. Preguntas abiertas
 

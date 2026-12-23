@@ -322,6 +322,10 @@ checks_red = "Checks requeridos sin éxito en la cabeza del PR: {checks}."
 mention = "Para revisar: {mentions}."
 trace_ok = "traza del squash en regla"
 trace_counts = "traza del squash: {errors} errores y {warnings} avisos"
+trace_lost = "**Al integrar este PR se perdieron datos.** En el commit `{sha}` de `{base}` falta o cambió esto:"
+trace_more = "y {count} más, en el resumen del run."
+trace_lost_help = "El commit ya no se puede corregir. Los datos siguen en la descripción de este PR y en la nota de la tarea. La próxima vez, en «Squash and merge», deja el mensaje como lo propone GitHub."
+trace_reported = "`{sha}`: el PR #{pr} perdió datos al integrarse; se comentó en el PR."
 
 [ci.audit.headline]
 bypass = "**Auditoría de la integración:** el PR #{pr} entró en `{base}` (`{sha}`) sin cumplir la matriz de aprobación o el alcance."

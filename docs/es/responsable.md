@@ -172,7 +172,7 @@ Cuando termines, prepara la [firma del proyecto](firma-del-proyecto.md), que tom
 
 ## Cada semana
 
-- **Revisar entregas.** En tu agente, `/pendientes` te resume cada entrega: qué cambió, la nota de sesión, los checks y los avisos de choque. Luego, en GitHub, abre la entrega en Pull requests, mira la pestaña «Files changed» y el enlace al PDF que dejó el CI, pulsa «Review changes» → «Approve» y, por último, «Squash and merge». Si algo no está bien, elige «Request changes» con un comentario y la persona corrige en la misma entrega. El plazo esperado es de 72 horas.
+- **Revisar entregas.** En tu agente, `/pendientes` te resume cada entrega: qué cambió, la nota de sesión, los checks y los avisos de choque. Luego, en GitHub, abre la entrega en Pull requests, mira la pestaña «Files changed» y el enlace al PDF que dejó el CI, pulsa «Review changes» → «Approve» y, por último, «Squash and merge». No cambies el mensaje que propone GitHub: su último párrafo dice de qué tarea es, si se usó IA y quién firma. Si algo no está bien, elige «Request changes» con un comentario y la persona corrige en la misma entrega. El plazo esperado es de 72 horas.
 - **Nadie aprueba lo suyo.** Tus entregas las aprueba el suplente.
 - **Aceptar tareas.** Cualquiera puede proponer tareas. Tú o el suplente las aceptan como en el paso 4.
 - **Decisiones y rumbo.** `/decision` registra una decisión del grupo; una decisión no se borra, se reemplaza con otra. `/direccion` propone un cambio en el plan; si lo aceptas, editas `plan.md` en una tarea tuya.

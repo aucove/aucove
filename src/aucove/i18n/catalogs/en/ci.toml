@@ -322,6 +322,10 @@ checks_red = "Required checks without success on the PR head: {checks}."
 mention = "To review: {mentions}."
 trace_ok = "squash trace in order"
 trace_counts = "squash trace: {errors} errors and {warnings} warnings"
+trace_lost = "**Merging this PR lost some of its data.** In commit `{sha}` of `{base}`, this is missing or was changed:"
+trace_more = "and {count} more, in the run summary."
+trace_lost_help = "The commit can no longer be fixed. The data is still in the description of this PR and in the task note. Next time, in «Squash and merge», leave the message as GitHub proposes it."
+trace_reported = "`{sha}`: PR #{pr} lost data when it was merged; it was noted on the PR."
 
 [ci.audit.headline]
 bypass = "**Merge audit:** PR #{pr} got into `{base}` (`{sha}`) without meeting the approval matrix or the scope."

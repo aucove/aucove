@@ -228,6 +228,7 @@ def commit_message(text: str, block: str) -> str:
 
 _TRAILER_LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]*):[ \t]*(.*)")
 _SOLO_KEYS = frozenset({"co-authored-by", "claude-session"})  # REQ-TRACE-30
+SQUASH_WRAP = 72  # columnas a las que GitHub parte la descripción del PR en el commit de squash
 _EMAIL = re.compile(r"<([^<>\s]+@[^<>\s]+)>\s*$")
 _SECTION = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ANTHROPIC_NOREPLY = "noreply@anthropic.com"  # REQ-TRACE-29
@@ -270,29 +271,55 @@ def _pairs(lines: Sequence[str]) -> list[tuple[str, str]] | None:
     return pairs
 
 
+def _unwrap(lines: Sequence[str]) -> list[str]:
+    """Une los trailers que GitHub partió a 72 columnas en el commit de squash (REQ-TRACE-30).
+
+    GitHub corta en el último espacio que cabe y no agrega sangría. Por eso una línea continúa la
+    anterior solo si su primera palabra no cabía en ella; tras una línea de más de 72 columnas no
+    hay corte que deshacer. Si además parece un trailer, solo cuando el anterior quedó sin valor:
+    ``Assisted-by:`` y, debajo, ``<tool>:<model>``.
+    """
+    out: list[str] = []
+    width = 0  # de la línea anterior, tal como está en el mensaje
+    for line in lines:
+        cut = bool(out) and width <= SQUASH_WRAP < width + 1 + len(line.split(" ", 1)[0])
+        if cut and _TRAILER_LINE.fullmatch(line) is not None:
+            previous = _TRAILER_LINE.fullmatch(out[-1])
+            cut = previous is not None and not previous.group(2)
+        if cut:
+            out[-1] += " " + line
+        else:
+            out.append(line)
+        width = len(line)
+    return out
+
+
 def _block(message: str, *, subject: bool) -> list[str]:
     """Las líneas del bloque de trailers (REQ-TRACE-30); vacío si el último párrafo no lo es.
 
     Con ``subject`` (un mensaje de commit), el primer párrafo es el asunto y nunca es el bloque;
-    el cuerpo de un PR no tiene asunto.
+    el cuerpo de un PR no tiene asunto. Cada línea que se devuelve es un trailer entero.
     """
     paragraphs = _paragraphs(message.replace("\r\n", "\n").replace("\r", "\n"))
     if len(paragraphs) < (2 if subject else 1):
         return []
-    last = _pairs(paragraphs[-1])
+    lines = _unwrap(paragraphs[-1])
+    last = _pairs(lines)
     if last is None:
         return []
-    if (last and all(k in _SOLO_KEYS for k, _ in last) and len(paragraphs) > (2 if subject else 1)
-            and _pairs(paragraphs[-2]) is not None):
-        return paragraphs[-2] + paragraphs[-1]
-    return paragraphs[-1]
+    if last and all(k in _SOLO_KEYS for k, _ in last) and len(paragraphs) > (2 if subject else 1):
+        before = _unwrap(paragraphs[-2])
+        if _pairs(before) is not None:
+            return before + lines
+    return lines
 
 
 def parse_trailers(message: str, *, subject: bool = True) -> Trailers:
     """Trailers del mensaje según REQ-TRACE-30 y REQ-TRACE-31.
 
-    El bloque es el último párrafo si está formado solo por trailers; si ese párrafo solo trae
-    ``Co-authored-by`` o ``Claude-Session`` y el anterior es de trailers, se unen. Las claves no
+    El bloque es el último párrafo si está formado solo por trailers, enteros o partidos por
+    GitHub a 72 columnas; si ese párrafo solo trae ``Co-authored-by`` o ``Claude-Session`` y el
+    anterior es de trailers, se unen. Las claves no
     distinguen mayúsculas, las desconocidas se ignoran y ``---`` no es un separador. Sin
     ``subject`` (el cuerpo de un PR), el primer párrafo también puede ser el bloque.
     """

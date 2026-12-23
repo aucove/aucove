@@ -27,6 +27,7 @@ from aucove.ops.context import Invocation, OpContext
 from aucove.ops.registry import CI_MODULES
 from tests.board_world import World, at, new_world
 from tests.conftest import roles_fixture
+from tests.github_squash import squash_message
 
 COMMAND = audit.COMMANDS[0]
 OP_MARKER = f"<!-- {_meta.NAME}:op v1 id=audit-"
@@ -84,6 +85,14 @@ def squash(w: World, files: Mapping[str, str], message: str = "squash") -> str:
     return sha
 
 
+def traced_squash(w: World, files: Mapping[str, str], *, number: int = 20, signer: tuple[str, str] | None = None) -> str:
+    """El squash de la entrega de la tarea 12: el mensaje como lo deja GitHub y la nota en el árbol."""
+    from tests.unit.test_rule_traceability import NOTE, SIGNER, body, note
+
+    text = body(signer=signer or SIGNER)
+    return squash(w, {**files, NOTE: note()}, message=squash_message("Tarea 12", number, text))
+
+
 def comments_with_marker(forge: FakeForge, number: int) -> list[str]:
     return [c.body for c in forge.list_comments(number) if OP_MARKER in c.body]
 
@@ -120,8 +129,8 @@ def test_it_is_registered() -> None:
 
 def test_an_approved_pr_in_scope_is_compliant(w: World) -> None:
     w.task(12, claimant="carla", sections=("methods",))
-    sha = squash(w, {"sections/methods/x.tex": "% x\n"})
-    merged_pr(w, 20, task=12, author="carla", sha=sha, files=["sections/methods/x.tex"],
+    sha = traced_squash(w, {"sections/methods/x.tex": "% x\n"})
+    merged_pr(w, 20, task=12, author="carla", sha=sha, files=["sections/methods/x.tex", "memory/notes/task-12.md"],
               reviews=[("bruno", "APPROVED", at(-20))])
     code, lines = run(w, w.base_sha, sha)
     assert code == 0 and lines == [f"merge_audit=compliant sha={sha} pr=20"]
@@ -140,6 +149,7 @@ def test_without_approval_the_pr_is_marked_once(w: World) -> None:
     assert pr is not None and "flag:bypass" in pr.labels
     (body,) = comments_with_marker(w.forge, 20)
     assert _meta.ci_marker("audit") in body and "@ana" in body and "@bruno" in body
+    assert "se perdieron datos" in body  # y lo que perdió el commit, en el mismo comentario (REQ-TRACE-41)
     assert run(w, w.base_sha, sha)[0] == 0
     assert len(comments_with_marker(w.forge, 20)) == 1
 
@@ -277,11 +287,9 @@ def test_usage_errors(argv: list[str]) -> None:
 
 def test_a_squash_with_the_submit_trace_has_no_findings(w: World, tmp_path: Path) -> None:
     """El mensaje es el título con (#20) y el cuerpo que escribe submit; la nota está en el árbol."""
-    from tests.unit.test_rule_traceability import NOTE, body, note
-
     w.task(12, claimant="carla", sections=("methods",))
-    sha = squash(w, {"sections/methods/x.tex": "% x\n", NOTE: note()}, message=f"Tarea 12 (#20)\n\n{body()}")
-    merged_pr(w, 20, task=12, author="carla", sha=sha, files=["sections/methods/x.tex", NOTE],
+    sha = traced_squash(w, {"sections/methods/x.tex": "% x\n"})
+    merged_pr(w, 20, task=12, author="carla", sha=sha, files=["sections/methods/x.tex", "memory/notes/task-12.md"],
               reviews=[("bruno", "APPROVED", at(-20))])
     summary = tmp_path / "summary.md"
     code, lines = run_all(w, w.base_sha, sha, summary=summary)

@@ -11,6 +11,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - "Publish and safeguard" says to turn off Actions in the public mirror before the first push (11-trazabilidad §8.9). The copy brings the project's workflows, which in the mirror would run on the push, every day and on every PR anyone opens.
 - "Publish and safeguard" has a new section, "After publishing". The changes that Issues and PRs in the mirror ask for are made in the project's repo, in a task, and reach the mirror with the next milestone, which is pushed to the same mirror: its concept DOI identifies the project (11-trazabilidad §8.9). The example mirror is now called `ising-diluido-public`, without `-v1`.
 
+### Fixed
+
+- A squash commit lost its whole trailer block for aucove when GitHub wrapped its `Signed-off-by` line (#47). GitHub wraps the PR description at 72 columns when it uses it as the squash message, and the email of the sign-off often ended up on a line of its own. `parse_trailers` then rejected the paragraph, so the commit had no `Task`, `AI-Use`, `Assisted-by` or `Signed-off-by`. It now undoes that wrap, also in commits that are already merged (11-trazabilidad REQ-TRACE-30). What a merge really loses, for example because someone rewrote the message, is now noted once on the PR: `aucove/base-audit` only reported it in a check that ends green (REQ-TRACE-41). The lead's guide says not to change the message that GitHub proposes.
+
 ## [0.1.0rc9] - 2026-12-08
 
 Ninth preliminary release of `0.1.0`. `status` and `get_status` no longer say that a merged task was approved when nobody approved its PR (#40), `doctor` no longer warns about a fine-grained token limited to the project's repository when the account has public repositories (#41), and `validate` accepts the SHA-256 of the raw data next to a `dataset` in `provenance.yaml` (#39). The lock of the release brings `pyyaml` 6.0.4.

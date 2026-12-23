@@ -34,7 +34,8 @@ En el mismo job, el commit de squash de cada PR integrado se valida en el contex
 ``squash-commit`` (REQ-TRACE-41; 11 §2.10): lo de ``pr-body`` sobre el mensaje del commit en la
 base, con el árbol integrado (la nota de sesión) y los archivos del PR, y la falta del bloque
 ``pr-meta`` como aviso hasta que S-10 lo confirme. Ya no puede bloquear: las diferencias se
-informan como anotaciones del run y en el resumen.
+informan como anotaciones del run y en el resumen y, si hay errores, en un comentario del PR,
+porque el check termina en verde y nadie los vería (REQ-TRACE-41).
 
 Salida: una línea ``merge_audit=<valor> sha=<sha> pr=<n|->`` por commit en stdout y, después, las
 anotaciones ``::error``/``::warning`` de la traza (como ``validate --format github``); el resumen
@@ -73,13 +74,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "COMMANDS", "JOB_PERMISSIONS", "LABEL", "MARKER_KIND", "MAX_COMMITS", "Audit", "MergeAudit", "audit_commit", "main",
-    "squash_findings",
+    "report_trace", "squash_findings",
 ]
 
 MergeAudit = Literal["compliant", "bypass_no_deputy", "bypass", "direct_push", "force_push"]
 LABEL = "flag:bypass"  # 00-marco §5.4
 MARKER_KIND = "audit"  # <!-- aucove:ci:audit v1 --> (REQ-CI-46)
 MAX_COMMITS = 100  # commits de un push que se auditan uno por uno
+TRACE_SHOWN = 10  # faltas de la traza que nombra el comentario del PR
 # El GITHUB_TOKEN del job audit de main-broken.yml (09 §7.1): leer el PR, sus archivos y sus revisiones,
 # marcar con etiqueta y comentario o abrir un Issue (REQ-PERM-23), y leer los checks requeridos de la cabeza
 # (REQ-PERM-59): check runs y estado combinado. Sin checks y statuses, get_checks da 403 en toda integración
@@ -259,6 +261,23 @@ def _mentions(snap: BaseSnapshot) -> str:
     return " ".join(f"@{x}" for x in (snap.roles.lead, snap.roles.deputy) if x)
 
 
+def _comment(lines: Sequence[str], t: Translator, snap: BaseSnapshot) -> str:
+    mentions = _mentions(snap)
+    return "\n\n".join([*lines, *([t("ci.audit.mention", mentions=mentions)] if mentions else [])]) + "\n"
+
+
+def _lost(t: Translator, a: Audit, snap: BaseSnapshot) -> list[str]:
+    """Lo que perdió el commit de squash, para el comentario del PR (REQ-TRACE-41); vacío sin errores."""
+    found = list(dict.fromkeys(f.message for f in a.trace if f.severity == "error"))
+    if not found:
+        return []
+    items = [f"- {m}" for m in found[:TRACE_SHOWN]]
+    if len(found) > TRACE_SHOWN:
+        items.append("- " + t("ci.audit.trace_more", count=len(found) - TRACE_SHOWN))
+    return [t("ci.audit.trace_lost", sha=a.sha[:12], base=snap.project.base_branch), "\n".join(items),
+            t("ci.audit.trace_lost_help")]
+
+
 def render_body(t: Translator, a: Audit, snap: BaseSnapshot) -> str:
     """El comentario del PR o el cuerpo del Issue: el marcador, la clasificación y la mención."""
     lines = [
@@ -271,8 +290,7 @@ def render_body(t: Translator, a: Audit, snap: BaseSnapshot) -> str:
         lines.append("- " + t("ci.audit.scope", codes=", ".join(f"`{c}`" for c in a.scope)))
     if a.checks_red:
         lines.append("- " + t("ci.audit.checks_red", checks=", ".join(f"`{c}`" for c in a.checks_red)))
-    lines.append(t("ci.audit.mention", mentions=_mentions(snap)) if _mentions(snap) else "")
-    return "\n\n".join(line for line in lines if line) + "\n"
+    return _comment([*lines, *_lost(t, a, snap)], t, snap)
 
 
 def mark(forge: ForgeAdapter, t: Translator, a: Audit, snap: BaseSnapshot, me: str) -> str:
@@ -296,6 +314,23 @@ def mark(forge: ForgeAdapter, t: Translator, a: Audit, snap: BaseSnapshot, me: s
     title = t(f"ci.audit.title.{a.merge_audit}", sha=a.sha[:12], base=snap.project.base_branch)
     forge.create_issue(title, body, labels=[LABEL], op_id=op_id)
     return "opened"
+
+
+def report_trace(forge: ForgeAdapter, t: Translator, a: Audit, snap: BaseSnapshot, me: str) -> bool:
+    """Comenta en un PR ``compliant`` lo que perdió su commit de squash; ``True`` si comentó.
+
+    Una vez por commit (el marcador ``op``) y sin etiqueta, porque no es un bypass. En uno que sí
+    lo es, va en el comentario de ``mark``.
+    """
+    lost = _lost(t, a, snap)
+    if a.pr is None or a.merge_audit != "compliant" or not lost:
+        return False
+    op_id = f"audit-trace-{a.sha}"
+    marker = _op_marker(op_id)
+    if any(same_login(c.author, me) and marker in c.body for c in forge.list_comments(a.pr)):
+        return False
+    forge.create_comment(a.pr, _comment([_meta.ci_marker(MARKER_KIND), *lost], t, snap), op_id=op_id)
+    return True
 
 
 def render_summary(t: Translator, audits: Sequence[Audit], snap: BaseSnapshot) -> str:
@@ -364,6 +399,8 @@ def run(args: argparse.Namespace, ctx: OpContext, out: TextIO) -> int:
             if a.merge_audit != "compliant":
                 _say(t("ci.audit.marked", sha=a.sha[:12], verdict=a.merge_audit,
                        action=mark(forge, t, a, snap, me)))
+            if report_trace(forge, t, a, snap, me):
+                _say(t("ci.audit.trace_reported", sha=a.sha[:12], pr=a.pr or ""))
     except (OpError, ForgeError, GitError) as exc:
         code = exc.code if isinstance(exc, OpError) else getattr(exc, "kind", type(exc).__name__)
         _say(t("ci.audit.failed", code=code))
