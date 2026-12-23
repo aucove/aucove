@@ -58,6 +58,13 @@ Ask the agent to "update" to bring the new changes into your task. If the change
 </details>
 
 <details>
+<summary>Nobody reviews your submission</summary>
+
+Ask the agent how it is going, with `/project-status`. Once 72 hours have passed since you submitted, or the time the lead has set, it shows as overdue. At twice that time, it suggests asking the deputy for the review, who can approve it too. Submitting again restarts the clock.
+
+</details>
+
+<details>
 <summary>The shared version stops building</summary>
 
 CI opens a notice with the suspect commits, and everyone sees it in `/project-status`. Whoever broke it submits a fix. When it builds again, the notice closes by itself.

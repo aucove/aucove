@@ -58,6 +58,13 @@ Pide «actualiza» para traer lo nuevo a tu tarea. Si el cambio está en un arch
 </details>
 
 <details>
+<summary>Nadie revisa tu entrega</summary>
+
+Pregúntale al agente cómo va, con `/estado`. Si pasaron 72 horas desde que entregaste, o el plazo que haya puesto el responsable, sale como atrasada. Al doble, te sugiere pedirle la revisión al suplente, que también puede aprobarla. Volver a entregar reinicia el plazo.
+
+</details>
+
+<details>
 <summary>La versión común deja de compilar</summary>
 
 El CI abre un aviso con los commits sospechosos, y todos lo ven en `/estado`. Quien lo rompió entrega un arreglo. Cuando vuelve a compilar, el aviso se cierra solo.

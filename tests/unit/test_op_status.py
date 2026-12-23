@@ -75,11 +75,12 @@ def test_states_owners_and_pr_briefs(world: World) -> None:
         10: "proposed", 11: "open", 12: "claimed", 13: "in_review", 14: "merged", 16: "cancelled",
     }
     assert tasks[12]["claimed_by"] == "carla" and tasks[12]["branch"] == "task/12" and tasks[12]["pr"] is None
+    on_time = {"review_overdue": False, "ask_review_from": None}  # los plazos: test_review_deadline.py
     assert tasks[13]["pr"] == {"number": 50, "url": tasks[13]["pr"]["url"], "draft": False, "ci": "unknown",  # type: ignore[index]
-                               "review": "pending"}
+                               "review": "pending", **on_time}
     # Integrada: no se leen los checks ni las revisiones de su PR (05 §9.6; #40).
     assert tasks[14]["pr"] == {"number": 51, "url": tasks[14]["pr"]["url"], "draft": False, "ci": "unknown",  # type: ignore[index]
-                               "review": "unknown"}
+                               "review": "unknown", **on_time}
     assert tasks[11]["plan_refs"] == ["RQ-1"] and tasks[11]["claimed_by"] is None
     assert tasks[12]["expires_at"] == "2026-10-22T07:00:00Z"  # último push + 14 días (04 §4.2)
     data = env["data"]

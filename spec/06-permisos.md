@@ -753,9 +753,9 @@ En Codex y Gemini CLI, cualquier cambio en la definición de un hook lo deja ina
 | Prolongada | El `deputy` abre una tarea que cambia `lead` en `roles.yaml`. Solo puede aprobarla el `lead` actual, así que, si no está, se aplica el procedimiento de emergencia. |
 | Emergencia o sucesión | Un owner de la organización se agrega temporalmente como actor de bypass (`pull_request`), integra el cambio de `roles.yaml` y lo quita. Luego se ejecuta `init` para restaurar el ruleset. Queda como `bypass` en la auditoría y como incidente (10-seguridad). |
 
-**SLA de revisión.** `project.yaml: review.sla_hours` (propuesto, §9; por defecto `72`). El reloj empieza cuando el PR pasa a `in_review` y se reinicia con cada `submit`.
+**SLA de revisión.** `project.yaml: review.sla_hours` (propuesto, §9; por defecto `72`). El reloj empieza cuando el PR pasa a `in_review` y se reinicia con cada `submit`: cuenta desde la última entrega (`last_submission_at`, 04-tareas §1.5). Se detiene cuando el PR queda aprobado o con cambios pedidos. Con `mode: individual` nadie revisa y no hay plazo (§3.6).
 
-- **REQ-PERM-49.** `review list` y `status` DEBEN marcar como vencido todo PR `in_review` que supere `review.sla_hours`. A partir de 2 × SLA, DEBEN sugerir pedir la revisión al `deputy`.
+- **REQ-PERM-49.** `review list` y `status` DEBEN marcar como vencido (`review_overdue`) todo PR `in_review` sin aprobar que supere `review.sla_hours`. A partir de 2 × SLA, DEBEN sugerir pedir la revisión al `deputy` (`ask_review_from`), salvo que no haya, que sea el autor del PR o que sea quien consulta.
 - **REQ-PERM-50.** Vencer el SLA NO DEBE cambiar ningún permiso ni aprobación, ni integrar nada.
 
 Un workflow programado PUEDE comentar en los PR vencidos mencionando a `lead` y `deputy` (09-ci). Un PR en revisión no hace vencer el reclamo (04-tareas).

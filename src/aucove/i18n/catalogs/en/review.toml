@@ -9,6 +9,8 @@ none = "no role"
 
 [review.list]
 line = "PR #{pr} [{role}] CI {ci} · {age} h ago · @{author} · {title}"
+line_late = "PR #{pr} [{role}] CI {ci} · {age} h ago, overdue · @{author} · {title}"
+ask = "Ask the deputy, {login}, for the review."
 none = "No pull requests are waiting for your review."
 more = "There are more pull requests: repeat with `--cursor {cursor}`."
 

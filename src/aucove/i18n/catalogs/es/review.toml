@@ -9,6 +9,8 @@ none = "sin rol"
 
 [review.list]
 line = "PR #{pr} [{role}] CI {ci} · hace {age} h · @{author} · {title}"
+line_late = "PR #{pr} [{role}] CI {ci} · hace {age} h, atrasado · @{author} · {title}"
+ask = "Pide la revisión al suplente, {login}."
 none = "No hay PR que esperen tu revisión."
 more = "Hay más PR: repite con `--cursor {cursor}`."
 

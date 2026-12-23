@@ -748,7 +748,9 @@
         "url",
         "draft",
         "ci",
-        "review"
+        "review",
+        "review_overdue",
+        "ask_review_from"
       ],
       "additionalProperties": false,
       "properties": {
@@ -773,8 +775,29 @@
             "none",
             "unknown"
           ]
+        },
+        "review_overdue": {
+          "$ref": "#/$defs/review_overdue"
+        },
+        "ask_review_from": {
+          "$ref": "#/$defs/ask_review_from"
         }
       }
+    },
+    "review_overdue": {
+      "description": "true si el PR lleva más de review.sla_hours sin revisar desde la última entrega (06-permisos REQ-PERM-49).",
+      "type": "boolean"
+    },
+    "ask_review_from": {
+      "description": "Desde el doble de review.sla_hours, el deputy a quien pedirle la revisión; si no, null (06-permisos REQ-PERM-49).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/login"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "task_summary": {
       "type": "object",
@@ -3466,6 +3489,8 @@
               "requested_from_me",
               "role_in_review",
               "age_h",
+              "review_overdue",
+              "ask_review_from",
               "flags"
             ],
             "additionalProperties": false,
@@ -3515,6 +3540,12 @@
               "age_h": {
                 "type": "number",
                 "minimum": 0
+              },
+              "review_overdue": {
+                "$ref": "#/$defs/review_overdue"
+              },
+              "ask_review_from": {
+                "$ref": "#/$defs/ask_review_from"
               },
               "flags": {
                 "type": "array",

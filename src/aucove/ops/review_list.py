@@ -11,8 +11,9 @@ rol o con la revisión pedida. ``--all`` solo lo usan el ``lead`` y el ``deputy`
 
 R2 (el editor, 00-marco D-56) depende de si el PR toca LaTeX, y eso solo cambia el rol del
 propio editor: entonces, con red, se leen los archivos del PR; sin red se supone que una tarea
-con partes toca LaTeX. ``age_h`` cuenta desde la última actualización del PR. Pagina
-``reviews`` con ``cursor`` y ``max_chars`` (REQ-OPS-36; tope de 8 000, 05 §7.1).
+con partes toca LaTeX. ``age_h`` cuenta desde la última entrega, como el plazo de revisión, que
+marcan ``review_overdue`` y ``ask_review_from`` (``board.review_wait``, 06-permisos REQ-PERM-49).
+Pagina ``reviews`` con ``cursor`` y ``max_chars`` (REQ-OPS-36; tope de 8 000, 05 §7.1).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 from ..domain.approvals import review_role, touches_latex
 from ..domain.marked import TITLE_MAX, SanitizeTally, marked
 from ..domain.text import same_login
-from .board import FLAG_LABELS, load_board
+from .board import FLAG_LABELS, load_board, review_wait
 from .fit import decode_cursor, encode_cursor, fit, snap_of
 from .result import OpError, Result, WarningObj, make_warning, ok
 from .reviews import approval_policy
@@ -58,7 +59,7 @@ def _check_input(all_: object, cursor: object, max_chars: object) -> tuple[bool,
 
 
 def _age_h(pr: PrView, task: TaskView, now: datetime) -> float:
-    raw = pr.updated_at or task.updated_at
+    raw = pr.submitted_at or pr.updated_at or task.updated_at  # sin entrega: una caché anterior
     try:
         then = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else now
     except ValueError:
@@ -111,6 +112,7 @@ def run(ctx: OpContext, *, all: object = False, cursor: object = None,  # noqa: 
         requested = any(same_login(me, x) for x in pr.requested_reviewers)
         if not all_v and (pr.draft or (role == "none" and not requested)):
             continue
+        wait = review_wait(task, cfg=cfg, roles=roles, me=me, now=now)
         rows.append({
             "pr": pr.number,
             "url": pr.url,
@@ -123,6 +125,8 @@ def run(ctx: OpContext, *, all: object = False, cursor: object = None,  # noqa: 
             "requested_from_me": requested,
             "role_in_review": role,
             "age_h": _age_h(pr, task, now),
+            "review_overdue": wait.overdue,
+            "ask_review_from": wait.ask,
             "flags": sorted(set(task.flags) | {x for x in pr.labels if x in FLAG_LABELS}),
         })
     # primero lo que espera al actor; luego lo más antiguo
@@ -157,7 +161,7 @@ def run(ctx: OpContext, *, all: object = False, cursor: object = None,  # noqa: 
 
 
 def render_text(result: Result, t: Translator, *, fmt: str = "text") -> str:
-    """Una línea por PR: número, rol, CI, antigüedad y título."""
+    """Una línea por PR: número, rol, CI, antigüedad y título; si está atrasado, lo dice."""
     del fmt
     data = result.data if isinstance(result.data, dict) else {}
     if "reviews" not in data:
@@ -165,9 +169,12 @@ def render_text(result: Result, t: Translator, *, fmt: str = "text") -> str:
     lines = []
     for item in data["reviews"]:
         title = item.get("title") or {}
-        lines.append(t("review.list.line", pr=item.get("pr"), role=t(f"review.role.{item.get('role_in_review')}"),
+        lines.append(t("review.list.line_late" if item.get("review_overdue") else "review.list.line",
+                       pr=item.get("pr"), role=t(f"review.role.{item.get('role_in_review')}"),
                        ci=item.get("ci"), age=item.get("age_h"), author=item.get("author"),
                        title=" ".join(str(title.get("text", "")).split())))
+        if item.get("ask_review_from"):
+            lines.append("  " + t("review.list.ask", login=f"@{item['ask_review_from']}"))
     if not lines:
         lines.append(t("review.list.none"))
     page = data.get("page") or {}

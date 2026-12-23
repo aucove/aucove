@@ -16,7 +16,7 @@ description = "Valida el árbol de trabajo con las reglas de la convención y de
 
 [mcp.tool.get_status]
 title = "Estado de las tareas"
-description = "Estado de las tareas del proyecto: quién reclama cada una, su PR, las revisiones, el CI de la rama base y las anomalías. Úsala para elegir una tarea o para ver el avance del grupo. Filtra con mine, states, section o task, y pide la página siguiente con cursor."
+description = "Estado de las tareas del proyecto: quién reclama cada una, su PR, las revisiones y cuáles están atrasadas, el CI de la rama base y las anomalías. Úsala para elegir una tarea o para ver el avance del grupo. Filtra con mine, states, section o task, y pide la página siguiente con cursor."
 
 [mcp.tool.get_context]
 title = "Contexto de la sesión"
@@ -68,7 +68,7 @@ description = "Abre un Issue con la etiqueta direction para proponer agregar, mo
 
 [mcp.tool.list_reviews]
 title = "PR que esperan revisión"
-description = "Lista los PR abiertos que esperan tu revisión, con tu rol en cada uno (aprobador o dueño de una parte), el CI y su antigüedad. Aprobar, pedir cambios e integrar son acciones solo humanas: muestra a la persona el enlace del PR."
+description = "Lista los PR abiertos que esperan tu revisión, con tu rol en cada uno (aprobador o dueño de una parte), el CI, las horas desde la entrega y si está atrasado. Si ask_review_from no es null, sugiere pedir la revisión a esa persona. Aprobar, pedir cambios e integrar son acciones solo humanas: muestra a la persona el enlace del PR."
 
 [mcp.tool.prepare_review]
 title = "Preparar una revisión"

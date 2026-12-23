@@ -12,8 +12,9 @@ tareas van por número (REQ-OPS-35); por defecto no se listan las integradas ni 
 canceladas cerradas hace más de 7 días. ``--mine`` deja las que reclama la persona y las
 que propuso y nadie reclama. Los títulos son ``marked_text`` ``untrusted`` de 120
 caracteres (REQ-OPS-37, REQ-SEC-7); de los demás Issues y PR solo van campos
-estructurados (REQ-OPS-39). El tope es de 12 000 caracteres (§7.1) y lo que no cabe sigue
-en ``page.next_cursor`` (REQ-OPS-36).
+estructurados (REQ-OPS-39). El ``pr`` de cada tarea dice si su revisión está atrasada y a
+quién pedírsela (``board.review_wait``, 06-permisos REQ-PERM-49). El tope es de 12 000
+caracteres (§7.1) y lo que no cabe sigue en ``page.next_cursor`` (REQ-OPS-36).
 
 Avisos: ``W_NET_OFFLINE``, ``W_OUTPUT_TRUNCATED``, ``W_VALIDATION_UNTRUSTED_SANITIZED``,
 ``W_CONFIG_POLICY_FALLBACK`` y un ``W_STATE_ANOMALY`` por cada tarea propia con anomalías
@@ -38,7 +39,7 @@ from .. import _meta
 from ..domain.marked import TITLE_MAX, SanitizeTally, marked
 from ..domain.text import same_login
 from ..i18n import Translator
-from .board import Board, TaskView, copy_evidence, expiring_warnings, load_board, visible
+from .board import Board, ReviewWait, TaskView, copy_evidence, expiring_warnings, load_board, review_wait, visible
 from .fit import decode_cursor, encode_cursor, fit, snap_of
 from .result import OpError, Result, WarningObj, make_warning, ok
 
@@ -107,7 +108,8 @@ def me_block(login: str | None, roles: Roles) -> dict[str, object]:
     }
 
 
-def task_summary(task: TaskView, *, expiry_days: int, tally: SanitizeTally | None = None) -> dict[str, object]:
+def task_summary(task: TaskView, *, expiry_days: int, wait: ReviewWait,
+                 tally: SanitizeTally | None = None) -> dict[str, object]:
     """``task_summary`` de una tarea del tablero (título saneado y recortado a 120)."""
     pr: dict[str, object] | None = None
     if task.pr is not None:
@@ -117,6 +119,8 @@ def task_summary(task: TaskView, *, expiry_days: int, tally: SanitizeTally | Non
             "draft": task.pr.draft,
             "ci": task.pr.ci,
             "review": task.pr.review,
+            "review_overdue": wait.overdue,
+            "ask_review_from": wait.ask,
         }
     return {
         "number": task.number,
@@ -203,7 +207,8 @@ def run(
     tally = SanitizeTally()
     expiry = _expiry_days(cfg)
     warnings.extend(expiring_warnings(t, board.tasks, login, now, expiry))  # los reclamos propios
-    tasks = [task_summary(r, expiry_days=expiry, tally=tally) for r in page_rows]
+    tasks = [task_summary(r, expiry_days=expiry, tally=tally,
+                          wait=review_wait(r, cfg=cfg, roles=roles, me=login, now=now)) for r in page_rows]
     for row in page_rows:
         if row.anomalies and same_login(row.owner, login):
             warnings.append(
@@ -250,7 +255,8 @@ def _line(t: Translator, item: Mapping[str, Any]) -> str:
     text = _one_line(title.get("text", "")) if isinstance(title, Mapping) else ""
     pr = item.get("pr")
     pr_text = (
-        t("status.render.pr", number=pr.get("number"), ci=pr.get("ci"), review=pr.get("review"))
+        t("status.render.pr_late" if pr.get("review_overdue") else "status.render.pr", number=pr.get("number"),
+          ci=pr.get("ci"), review=pr.get("review"))
         if isinstance(pr, Mapping)
         else ""
     )
@@ -290,6 +296,9 @@ def render_text(result: Result, t: Translator, *, fmt: str = "text") -> str:
         lines.append(_line(t, item))
         if item.get("anomalies"):
             lines.append("  " + t("status.render.anomalies", anomalies=", ".join(item["anomalies"])))
+        pr = item.get("pr") or {}
+        if pr.get("ask_review_from"):
+            lines.append("  " + t("review.list.ask", login=f"@{pr['ask_review_from']}"))
     page = data.get("page") or {}
     if page.get("next_cursor"):
         lines.append(t("status.render.more", cursor=page["next_cursor"]))
@@ -400,10 +409,11 @@ def _home_task(t: Translator, item: Mapping[str, Any], *, owner: bool) -> str:
     title = item.get("title") or {}
     text = _one_line(title.get("text", "")) if isinstance(title, Mapping) else ""
     who = item.get("claimed_by")
+    late = bool((item.get("pr") or {}).get("review_overdue"))
     return t(
         "home.task_owner" if owner else "home.task",
         number=item.get("number"),
-        state=t(f"status.state.{item.get('state')}"),
+        state=t("home.in_review_late" if late else f"status.state.{item.get('state')}"),
         owner=f"@{who}" if who else "-",
         sections=", ".join(item.get("sections") or []) or "-",
         title=text,

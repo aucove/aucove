@@ -16,7 +16,7 @@ description = "Validate the working tree against the convention and CI rules: ta
 
 [mcp.tool.get_status]
 title = "Task status"
-description = "State of the project tasks: who claims each one, its PR, the reviews, the CI of the base branch and the anomalies. Use it to choose a task or to see the group's progress. Filter with mine, states, section or task, and ask for the next page with cursor."
+description = "State of the project tasks: who claims each one, its PR, the reviews and which ones are overdue, the CI of the base branch and the anomalies. Use it to choose a task or to see the group's progress. Filter with mine, states, section or task, and ask for the next page with cursor."
 
 [mcp.tool.get_context]
 title = "Session context"
@@ -68,7 +68,7 @@ description = "Opens an Issue labelled direction to propose adding, modifying or
 
 [mcp.tool.list_reviews]
 title = "Pull requests awaiting review"
-description = "Lists the open pull requests waiting for your review, with your role in each (approver or part owner), the CI and their age. Approving, requesting changes and merging are human-only actions: show the person the pull request link."
+description = "Lists the open pull requests waiting for your review, with your role in each (approver or part owner), the CI, the hours since the submission and whether it is overdue. If ask_review_from is not null, suggest asking that person for the review. Approving, requesting changes and merging are human-only actions: show the person the pull request link."
 
 [mcp.tool.prepare_review]
 title = "Prepare a review"

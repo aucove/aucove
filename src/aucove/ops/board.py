@@ -22,6 +22,9 @@ instantánea completa de 04 §1.1, salvo en las tareas terminadas:
   derivación tiene menos de 24 h, se reutiliza: un comentario nuevo, una etiqueta, un
   asignado, un push o una revisión cambian la huella.
 
+**Plazo de revisión** (06-permisos §8): ``review_wait`` dice si un PR lleva más de
+``review.sla_hours`` sin revisar desde su última entrega, la de ``last_submission_at`` (04 §1.5).
+
 **Cachés** (01 §7.3): ``forge-snapshot.json`` guarda el tablero completo con clave
 ``{"repo"}``; está fresco 10 min y se puede usar hasta 7 días sin red. ``tasks/<n>.json``
 conserva el ``local_branch`` que escriben ``claim`` y ``switch``. Nada de esto guarda un
@@ -42,7 +45,16 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Literal
 
 from ..domain.taskbody import analyze_task_body
-from ..domain.tasks import STATES, Authz, Derived, blocked_ok, derive_state, effective_sections, resolve_owner
+from ..domain.tasks import (
+    STATES,
+    Authz,
+    Derived,
+    blocked_ok,
+    derive_state,
+    effective_sections,
+    last_submission_at,
+    resolve_owner,
+)
 from ..domain.text import same_login
 from ..forge.base import ForgeError, ForgeNotFound
 from .snapshot import CI_ACTORS, TASK_LABEL, Prefetch, TaskEvidence, authz_from_roles, bulk_snapshot, collect_task
@@ -67,6 +79,7 @@ __all__ = [
     "LoadMode",
     "Loaded",
     "PrView",
+    "ReviewWait",
     "TaskView",
     "board_from_json",
     "board_to_json",
@@ -77,6 +90,7 @@ __all__ = [
     "owner_and_sections",
     "write_task_cache",
     "refresh",
+    "review_wait",
     "visible",
 ]
 
@@ -137,12 +151,13 @@ class PrView:
     merged_at: str | None
     author: str
     requested_reviewers: tuple[str, ...]
-    # Para review list (05 §9.22), también sin red: el título, las etiquetas, la cabeza y la
-    # última actualización del PR. Una caché anterior no los trae: quedan vacíos.
+    # Para review list (05 §9.22), también sin red: el título, las etiquetas, la cabeza, la
+    # última actualización del PR y su última entrega. Una caché anterior no los trae: quedan vacíos.
     title: str = ""
     labels: tuple[str, ...] = ()
     head_sha: str | None = None
     updated_at: str | None = None
+    submitted_at: str | None = None  # last_submission_at (04 §1.5); None en las terminadas
 
 
 @dataclass(frozen=True)
@@ -302,6 +317,7 @@ def _pr_from(raw: object) -> PrView | None:
         labels=_strs(raw, "labels") if "labels" in raw else (),
         head_sha=_str(raw, "head_sha", null=True) if "head_sha" in raw else None,
         updated_at=_str(raw, "updated_at", null=True) if "updated_at" in raw else None,
+        submitted_at=_str(raw, "submitted_at", null=True) if "submitted_at" in raw else None,
     )
 
 
@@ -405,6 +421,38 @@ def expiring_warnings(t: Any, tasks: Iterable[TaskView], login: str | None, now:
             for n, at in expiring(tasks, login, now, expiry_days)]
 
 
+# -- plazo de revisión (06-permisos §8) -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReviewWait:
+    """La espera de la revisión de un PR (REQ-PERM-49)."""
+
+    overdue: bool  # supera review.sla_hours
+    ask: str | None  # desde el doble, el suplente a quien pedírsela
+
+
+def _sla(cfg: ProjectConfig) -> timedelta:
+    value = cfg.review.get("sla_hours", 72)
+    return timedelta(hours=value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 72)
+
+
+def review_wait(task: TaskView, *, cfg: ProjectConfig, roles: Roles, me: str | None, now: datetime) -> ReviewWait:
+    """El reloj corre desde la última entrega mientras el PR espera su revisión.
+
+    No corre con el PR en borrador, aprobado o con cambios pedidos, ni en ``mode: individual``, donde
+    nadie revisa. No se sugiere al suplente si es el autor del PR o si es ``me``, quien consulta.
+    """
+    pr = task.pr
+    since = _parse(pr.submitted_at) if pr is not None else None
+    if (pr is None or since is None or task.state != "in_review" or pr.review != "pending"
+            or cfg.mode == "individual"):
+        return ReviewWait(False, None)
+    waited, limit, deputy = now - since, _sla(cfg), roles.deputy
+    ask = waited >= 2 * limit and not same_login(deputy, pr.author) and not same_login(deputy, me)
+    return ReviewWait(waited > limit, deputy if ask else None)
+
+
 # -- derivación ---------------------------------------------------------------------------
 
 
@@ -459,6 +507,7 @@ class _Derivation:
     pr: int | None
     last_activity_at: str | None
     blocked: bool
+    submitted_at: str | None  # última entrega del PR
 
 
 def owner_and_sections(snapshot: Any, derived: Derived) -> tuple[str | None, tuple[str, ...]]:
@@ -493,6 +542,7 @@ def _derive_full(evidence: TaskEvidence) -> _Derivation:
     snap = evidence.snapshot
     derived = derive_state(snap)
     owner, sections = owner_and_sections(snap, derived)
+    pull = next((p for p in snap.pulls if p.number == derived.pr), None)
     return _Derivation(
         state=derived.state,
         owner=owner,
@@ -503,6 +553,7 @@ def _derive_full(evidence: TaskEvidence) -> _Derivation:
         pr=derived.pr,
         last_activity_at=_iso(_last_activity(evidence, derived)),
         blocked=blocked_ok(snap, derived.owner),
+        submitted_at=_iso(last_submission_at(pull, derived.owner)[0]) if pull is not None else None,
     )
 
 
@@ -519,13 +570,15 @@ def _derive_terminal(snapshot: Any) -> _Derivation:
         pr=derived.pr,
         last_activity_at=None,
         blocked=False,
+        submitted_at=None,
     )
 
 
 def _cached_derivation(store: Store, number: int, repo: str, fingerprint: str, now: datetime) -> _Derivation | None:
     data = store.read(f"tasks/{number}.json", key={"repo": repo})
     view = data.get("view") if data is not None else None
-    if not isinstance(view, dict) or view.get("fingerprint") != fingerprint:
+    # Sin ``submitted_at``, la escribió una versión anterior a REQ-PERM-49: se rehace una vez.
+    if not isinstance(view, dict) or view.get("fingerprint") != fingerprint or "submitted_at" not in view:
         return None
     derived_at = _parse(view.get("derived_at"))
     if derived_at is None or not 0 <= (now - derived_at).total_seconds() <= RECHECK_S:
@@ -544,6 +597,7 @@ def _cached_derivation(store: Store, number: int, repo: str, fingerprint: str, n
             pr=_int(view, "pr", null=True),
             last_activity_at=_str(view, "last_activity_at", null=True),
             blocked=_bool(view, "blocked"),
+            submitted_at=_str(view, "submitted_at", null=True),
         )
     except _Bad:
         return None
@@ -576,6 +630,7 @@ def _write_task_cache(
             "pr": d.pr,
             "last_activity_at": d.last_activity_at,
             "blocked": d.blocked,
+            "submitted_at": d.submitted_at,
         }
     try:
         store.write(f"tasks/{number}.json", data, key={"repo": repo})
@@ -653,6 +708,7 @@ def _pr_view(
         labels=tuple(pr.labels),
         head_sha=pr.head_sha,
         updated_at=_iso(pr.updated_at),
+        submitted_at=d.submitted_at,
     )
 
 
