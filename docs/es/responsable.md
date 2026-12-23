@@ -90,7 +90,7 @@ Con la 0.1.0 también podrás crear el repo desde la plantilla publicada (`aucov
 
 ### 3. Abre tu agente y prepara el proyecto
 
-En la misma carpeta, abre tu agente. No hay que copiar ni instalar nada más: la carpeta que dejó `init` ya trae lo que conecta al agente con aucove (`AGENTS.md`, `CLAUDE.md` y `.mcp.json`), y aucove ya está instalado en tu computadora. Si ya tenías el agente abierto en esa carpeta, abre otra sesión en ella: las herramientas del proyecto y tu token se leen al empezar cada sesión. Solo hace falta reiniciar la app si creaste o cambiaste `GH_TOKEN` después de abrirla.
+En la misma carpeta, abre tu agente. No hay que copiar ni instalar nada más: la carpeta que dejó `init` ya trae lo que conecta al agente con aucove (`AGENTS.md`, `CLAUDE.md` y `.mcp.json`), y aucove ya está instalado en tu computadora. Con Codex, agrega antes su archivo de configuración, como dice [Si usas Codex](configurar-con-agente.md#si-usas-codex). Si ya tenías el agente abierto en esa carpeta, abre otra sesión en ella: las herramientas del proyecto y tu token se leen al empezar cada sesión. Solo hace falta reiniciar la app si creaste o cambiaste `GH_TOKEN` después de abrirla.
 
 ```bash
 claude

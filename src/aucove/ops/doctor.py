@@ -6,9 +6,10 @@ Comprobaciones locales: ``python`` (con el lanzador de 01 REQ-ARCH-33, buscado s
 carpetas absolutas de ``PATH``, y un aviso si ``PATH`` tiene entradas que dependen del
 directorio actual, S4), ``git``, ``project_root``, ``project_yaml``, ``roles_yaml``,
 ``convention``, ``remote``, ``deputy``, ``codeowners_sync``, ``generated_files``,
-``mcp_config`` (``.mcp.json`` contra 10-seguridad SB04), ``cache`` y ``evidence_tools`` (si
-está instalado el extra ``evidence``, con ``find_spec`` y sin importarlo; si falta, ``warn`` y
-``W_CONFIG_TOOL_MISSING``, REQ-ARCH-99). ``evidence_signing`` (00-marco D-72) revisa la firma
+``mcp_config`` (``.mcp.json`` contra 10-seguridad SB04 y, si existe ``.codex/config.toml``, que Codex
+le pase el token al núcleo), ``cache`` y ``evidence_tools`` (si está instalado el extra ``evidence``,
+con ``find_spec`` y sin importarlo; si falta, ``warn`` y ``W_CONFIG_TOOL_MISSING``, REQ-ARCH-99).
+``evidence_signing`` (00-marco D-72) revisa la firma
 del proyecto con la política de la base: sin firma, ``warn``; con ``ci`` o ``admin`` y sin una
 llave vigente, ``fail``; con la forja, el environment ``<nombre>-evidence`` solo puede admitir
 la rama base y, con ``ci``, tiene que existir en un repositorio que admita environments (06
@@ -97,7 +98,7 @@ from ..domain.findings import has_errors
 from ..domain.text import same_login
 from ..forge.base import BaseNotDefault, ForgeError, token_sources
 from ..i18n import Translator
-from ..render.mcp import MCP_JSON_PATH, mcp_problem
+from ..render.mcp import CODEX_CONFIG_PATH, MCP_JSON_PATH, TOKEN_VAR, codex_env, mcp_problem
 from ..vcs.git import GitError, GitUnavailable, child_env, which_outside
 from ..vcs.links import is_link
 from ..vcs.tree import worktree
@@ -834,8 +835,9 @@ class _Doctor:
         if exc is not None:
             if exc.kind == "no_token":
                 sources = ", ".join(f"`{s}`" for s in token_sources(_meta.ENV_PREFIX)[:-1])
-                return Check("identity", "fail", t("doctor.identity.fail_no_token", sources=sources),
-                             t("doctor.identity.fix_token", url=link))
+                # Desde Codex puede faltar aunque la persona ya lo tenga: que no cree otro.
+                fix = "doctor.identity.fix_token_codex" if self._codex() is not None else "doctor.identity.fix_token"
+                return Check("identity", "fail", t("doctor.identity.fail_no_token", sources=sources), t(fix, url=link))
             if exc.kind == "auth":
                 return Check("identity", "fail", t("doctor.identity.fail_auth"), t("doctor.identity.fix_token", url=link))
             return Check("identity", "fail", t("doctor.identity.fail_other", kind=exc.kind), exc.hint)
@@ -1226,11 +1228,46 @@ class _Doctor:
         return Check("generated_files", "ok", t("doctor.generated_files.ok"))
 
     def mcp_config(self) -> Check:
-        """``.mcp.json`` del árbol contra 10-seguridad SB04 (01-arquitectura §10.3)."""
-        t = self.t
+        """``.mcp.json`` contra SB04 y, si existe, ``.codex/config.toml`` (01-arquitectura §10.3)."""
         if self.project is None or self.read is None:
             return self._skip_no_project("mcp_config")
-        raw = self.read(MCP_JSON_PATH)
+        check = self._mcp_json(self.read(MCP_JSON_PATH))
+        codex = self._codex()
+        if codex is None:
+            return check
+        note, fix = codex
+        return Check("mcp_config", "warn" if check.status == "ok" else check.status, f"{check.message} {note}",
+                     fix if check.fix is None else f"{check.fix} {fix}")
+
+    def _codex(self) -> tuple[str, str] | None:
+        """Lo que impide que el núcleo tenga el token en Codex, y su arreglo; ``None`` si nada.
+
+        Codex no le pasa la variable del token a un servidor MCP si su configuración no la nombra. Es
+        la que lo trae en este entorno; si ninguna lo trae y no hay token, como al correr ``doctor``
+        desde ese mismo servidor, la recomendada. Si el token sale de ``gh``, no hay variable que
+        pasar. Solo mira la configuración del proyecto, y nunca muestra el valor de una variable.
+        """
+        raw = self.read(CODEX_CONFIG_PATH) if self.read is not None else None
+        if raw is None:
+            return None
+        t = self.t
+        try:
+            passed = codex_env(raw)
+        except ValueError:
+            return t("doctor.mcp_config.warn_codex_invalid"), t("doctor.mcp_config.fix_codex_invalid")
+        if passed is None:  # Codex sin el servidor del núcleo: usa sus comandos
+            return None
+        names = token_sources(_meta.ENV_PREFIX)[:-1]
+        present = [v for v in names if (self.env.get(v) or "").strip()]
+        no_token = self.ident_error is not None and self.ident_error.kind == "no_token"
+        if passed & set(present or names) or not (present or no_token):
+            return None
+        var = present[0] if present else TOKEN_VAR
+        return (t("doctor.mcp_config.warn_codex_token", name=_meta.NAME, var=var),
+                t("doctor.mcp_config.fix_codex_token", server=_meta.MCP_SERVER_NAME, var=var))
+
+    def _mcp_json(self, raw: bytes | None) -> Check:
+        t = self.t
         if raw is None:  # sin él, Claude Code no conecta el servidor del proyecto
             return Check("mcp_config", "warn", t("doctor.mcp_config.warn_missing", name=_meta.NAME),
                          t("doctor.mcp_config.fix_missing", name=_meta.NAME))

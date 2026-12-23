@@ -61,7 +61,7 @@ This is what the terminal said when I ran <the command>. What does it mean and w
 
 ## 3. After `init` (lead)
 
-Open another session of the agent, now inside the project folder, so it loads the project's rules and tools. Paste:
+Open another session of the agent, now inside the project folder, so it loads the project's rules and tools. With Codex, connect it first, as [If you use Codex](#if-you-use-codex) says. Paste:
 
 ```text
 Check with aucove doctor that everything is ready. If it is, prepare the project with me in task 1, one question at a time.
@@ -92,3 +92,19 @@ From there, follow [a day of work](researcher.md#a-day-of-work-in-physics).
 ```text
 My aucove token expired. Walk me through creating another one and storing it in GH_TOKEN, with steps 5 and 6 of https://github.com/aucove/aucove#initial-setup, without asking me for the token.
 ```
+
+## If you use Codex
+
+Claude Code connects to aucove through `.mcp.json`, which already comes with the project. Codex reads another file, `.codex/config.toml`, which has to be added. The lead adds it once, in the setup task or in another task of their own, and it works for the whole team:
+
+```toml
+[mcp_servers.aucove]
+command = "aucove"
+args = ["mcp", "--stdio"]
+env = { AUCOVE_AI_TOOL = "codex" }
+env_vars = ["GH_TOKEN"]
+```
+
+- **The last line passes your token to aucove.** Without it, Codex connects the aucove tools, but aucove cannot query GitHub. It only holds the name of the variable: the token does not stay in the repo.
+- **Mark the project as trusted in Codex.** Codex only reads that file in trusted projects.
+- **Check it in a new session.** Ask Codex for the project status. If aucove says your token is missing, run `aucove doctor`, which checks this file.

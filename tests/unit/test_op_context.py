@@ -138,6 +138,9 @@ def test_context_never_fails_for_the_forge(world: World, tmp_path: Path) -> None
     assert result.ok and env["data"]["source"] == "cache"  # type: ignore[index]
     offline = [w for w in result.warnings if w.code == "W_NET_OFFLINE"]
     assert offline and offline[0].details == {"reason": "auth", "age_s": 1200}
+    rejected = translator("es")("context.token.auth", name=_meta.NAME)  # el token, no la red (REQ-OPS-43)
+    assert offline[0].message == rejected
+    assert f"Datos de la forja de hace 20 min. {rejected}" in env["data"]["summary_md"]  # type: ignore[index]
     bare = new_world(tmp_path / "sin-cache")
     bare.forge.faults.add(Fault("*", "unreachable"))
     local = bare.run("context")
@@ -145,6 +148,8 @@ def test_context_never_fails_for_the_forge(world: World, tmp_path: Path) -> None
     assert local.ok and env["data"]["source"] == "local" and env["data"]["my_tasks"] == []  # type: ignore[index]
     assert "Sin datos de la forja: solo el contexto local." in env["data"]["summary_md"]  # type: ignore[index]
     assert [w.code for w in local.warnings] == ["W_NET_OFFLINE"]
+    assert local.warnings[0].message == translator("es")("warning.W_NET_OFFLINE")  # aquí sí es la red
+    assert local.warnings[0].details == {"reason": "no_cache", "age_s": None}
 
 
 def test_session_start_mode_never_touches_the_forge(world: World) -> None:

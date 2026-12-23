@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -213,10 +213,25 @@ class _Data:
         return lambda i: rendered[i]
 
 
+# Fallas de la forja que no son de la red sino del token: el aviso lo dice (REQ-OPS-43)
+TOKEN_REASONS = frozenset({"no_token", "auth"})
+
+
+def _offline_warning(t: Translator, details: dict[str, object]) -> WarningObj:
+    """``W_NET_OFFLINE``; si lo que falló es el token, con un texto que lo dice."""
+    warning = make_warning("W_NET_OFFLINE", t, details=details)
+    if details["reason"] in TOKEN_REASONS:
+        return replace(warning, message=t(f"context.token.{details['reason']}", name=_meta.NAME))
+    return warning
+
+
 def _age_line(t: Translator, source: str, age_s: int | None, reason: str | None) -> str:
+    minutes = (age_s or 0) // 60
+    if reason in TOKEN_REASONS:
+        age = t("context.md.age_local") if source == "local" else t("context.md.age", minutes=minutes)
+        return f"{age} {t(f'context.token.{reason}', name=_meta.NAME)}"
     if source == "local":
         return t("context.md.age_local")
-    minutes = (age_s or 0) // 60
     if reason not in (None, "offline"):
         return t("context.md.age_offline", minutes=minutes)
     return t("context.md.age", minutes=minutes)
@@ -466,15 +481,19 @@ def build(
     if snap.fallback_sha is not None:
         warnings.append(make_warning("W_CONFIG_POLICY_FALLBACK", t, details=snap.fallback_details()))
     mode = "offline" if offline else ("refresh" if refresh else "auto")
-    loaded = load_board(ctx, cfg=cfg, roles=roles, store=store, now=now, mode=mode)  # type: ignore[arg-type]
+    failure: list[str] = []
+    loaded = load_board(ctx, cfg=cfg, roles=roles, store=store, now=now, mode=mode,  # type: ignore[arg-type]
+                        failure=failure)
     board = loaded.board if loaded is not None else None
     source = loaded.source if loaded is not None else "local"
     reason = loaded.reason if loaded is not None else ("offline" if offline else "no_cache")
+    if loaded is None and failure and failure[0] in TOKEN_REASONS:
+        reason = failure[0]
     age_s = board.age_s(now) if board is not None and source == "cache" else None
     if source == "local":
-        warnings.append(make_warning("W_NET_OFFLINE", t, details={"reason": reason, "age_s": None}))
+        warnings.append(_offline_warning(t, {"reason": reason, "age_s": None}))
     elif loaded is not None and loaded.reason not in (None, "offline"):
-        warnings.append(make_warning("W_NET_OFFLINE", t, details=loaded.offline_details(now)))
+        warnings.append(_offline_warning(t, loaded.offline_details(now)))
     if board is not None and board.profile == "advisory":  # 05 §12.2, además de la alerta del paquete
         warnings.append(make_warning("W_FORGE_PROFILE_ADVISORY", t))
 

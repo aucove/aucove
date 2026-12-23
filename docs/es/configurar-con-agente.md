@@ -61,7 +61,7 @@ Esto dijo la terminal al correr <el comando>. ¿Qué significa y qué hago?
 
 ## 3. Después de `init` (responsable)
 
-Abre otra sesión del agente, ahora dentro de la carpeta del proyecto, para que cargue sus reglas y sus herramientas. Pega:
+Abre otra sesión del agente, ahora dentro de la carpeta del proyecto, para que cargue sus reglas y sus herramientas. Con Codex, conéctalo primero, como dice [Si usas Codex](#si-usas-codex). Pega:
 
 ```text
 Comprueba con aucove doctor que todo esté listo. Si lo está, prepara conmigo el proyecto en la tarea 1, con una pregunta a la vez.
@@ -92,3 +92,19 @@ Desde ahí sigue [un día de trabajo](investigador.md#un-día-de-trabajo-en-fís
 ```text
 Venció mi token de aucove. Acompáñame a crear otro y a guardarlo en GH_TOKEN, con los pasos 5 y 6 de https://github.com/aucove/aucove#configuración-inicial, sin pedirme el token.
 ```
+
+## Si usas Codex
+
+Claude Code se conecta con aucove por `.mcp.json`, que ya viene en el proyecto. Codex lee otro archivo, `.codex/config.toml`, que hay que agregar. Lo agrega el responsable una vez, en la tarea de preparación o en otra suya, y sirve para todo el equipo:
+
+```toml
+[mcp_servers.aucove]
+command = "aucove"
+args = ["mcp", "--stdio"]
+env = { AUCOVE_AI_TOOL = "codex" }
+env_vars = ["GH_TOKEN"]
+```
+
+- **La última línea le pasa tu token a aucove.** Sin ella, Codex conecta las herramientas de aucove, pero aucove no puede consultar GitHub. Ahí va solo el nombre de la variable: el token no queda en el repo.
+- **Marca el proyecto como de confianza en Codex.** Codex solo lee ese archivo en los proyectos de confianza.
+- **Compruébalo en una sesión nueva.** Pídele a Codex el estado del proyecto. Si aucove dice que falta tu token, corre `aucove doctor`, que revisa este archivo.

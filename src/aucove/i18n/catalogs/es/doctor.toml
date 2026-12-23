@@ -83,6 +83,7 @@ fail_no_token = "No hay token de la forja: no está en {sources} y `gh auth toke
 fail_auth = "La forja rechazó el token: venció o se revocó."
 fail_other = "No se pudo verificar la identidad en la forja (`{kind}`)."
 fix_token = "Crea el token recomendado en {url} (el repositorio se elige a mano) y guárdalo en `GH_TOKEN`."
+fix_token_codex = "Si ya guardaste tu token, no crees otro: sigue el arreglo de `mcp_config`. Si no, crea el recomendado en {url} (el repositorio se elige a mano) y guárdalo en `GH_TOKEN`."
 fix_owner_wide = "Si su propietario es la organización del proyecto, edítalo en GitHub (tu foto → Settings → Developer settings → Personal access tokens) y, en Repository access, elige solo este repositorio: no hace falta crear otro. Antes de guardar, revisa que siga así, porque al editar un token GitHub puede volver a marcar «All repositories». Si su propietario es tu cuenta, crea otro en {url}."
 fix_owner_wide_own = "Edítalo en GitHub (tu foto → Settings → Developer settings → Personal access tokens) y, en Repository access, elige solo este repositorio: no hace falta crear otro. Antes de guardar, revisa que siga así, porque al editar un token GitHub puede volver a marcar «All repositories»."
 fix_git_email = "Activa «Keep my email addresses private» en GitHub y ejecuta `git config user.email {email}`."
@@ -186,6 +187,10 @@ fail_servers = "`.mcp.json` declara otros servidores MCP además de `{name}`, o 
 fail_command = "El servidor `{name}` de `.mcp.json` no es `{name} mcp --stdio` en forma exec."
 fix = "El responsable lo deja como en la plantilla: solo `{name}`, con `command` `{name}` y `args` `mcp`, `--stdio`."
 fix_missing = "El responsable lo restaura con `{name} init`."
+warn_codex_token = "Codex no le pasa `{var}` a `{name}`, porque `.codex/config.toml` no la nombra: ahí `{name}` se queda sin tu token y no consulta GitHub."
+fix_codex_token = "El responsable agrega `env_vars = [\"{var}\"]` a `[mcp_servers.{server}]` en `.codex/config.toml` o, si ya tiene una lista `env_vars`, le agrega `\"{var}\"`. Es solo el nombre de la variable: el token no va en el archivo. Después, abre otra sesión de Codex."
+warn_codex_invalid = "`.codex/config.toml` no es TOML válido: Codex no puede leerlo."
+fix_codex_invalid = "El responsable corrige `.codex/config.toml`."
 
 [doctor.deputy]
 ok = "Suplente: @{deputy}."

@@ -13,6 +13,10 @@ profile_advisory = "El perfil de la forja es `advisory`: GitHub no exige las apr
 deputy_missing = "`roles.yaml` no declara suplente: si el responsable no está, nadie puede aprobar."
 setup_pending = "Preparación pendiente: `plan.md` o `roles.yaml` siguen como los dejó init. Los completa el responsable ({lead}) en su tarea de preparación, con el skill `{skill}`."
 
+[context.token]
+no_token = "Falta tu token de GitHub: `{name} doctor` dice qué hacer."
+auth = "GitHub rechazó tu token: `{name} doctor` dice qué hacer."
+
 [context.md]
 title = "# Contexto del proyecto {project}"
 versions = "Núcleo {name} {version}, convención {convention}."

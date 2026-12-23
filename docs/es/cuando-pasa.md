@@ -154,6 +154,13 @@ En macOS, Claude Desktop abierto desde el Dock no toma tus variables de `~/.zshr
 
 </details>
 
+<details>
+<summary>En Codex, aucove dice que falta tu token, pero tu terminal sí lo ve</summary>
+
+Codex no le pasa `GH_TOKEN` a aucove si su configuración no la nombra. `aucove doctor` lo avisa en `mcp_config`. El responsable agrega `env_vars = ["GH_TOKEN"]` a `[mcp_servers.aucove]` en `.codex/config.toml`, como en [Si usas Codex](configurar-con-agente.md#si-usas-codex), y cada quien abre una sesión nueva de Codex.
+
+</details>
+
 
 <details>
 <summary>El token es nuevo, pero GitHub responde que no tienes permiso</summary>

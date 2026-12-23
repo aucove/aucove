@@ -154,6 +154,13 @@ On macOS, Claude Desktop opened from the Dock does not take your variables from 
 
 </details>
 
+<details>
+<summary>In Codex, aucove says your token is missing, but your terminal sees it</summary>
+
+Codex does not pass `GH_TOKEN` to aucove if its configuration does not name it. `aucove doctor` warns about it in `mcp_config`. The lead adds `env_vars = ["GH_TOKEN"]` to `[mcp_servers.aucove]` in `.codex/config.toml`, as in [If you use Codex](setup-with-your-agent.md#if-you-use-codex), and each person opens a new Codex session.
+
+</details>
+
 
 <details>
 <summary>The token is new, but GitHub says you do not have permission</summary>

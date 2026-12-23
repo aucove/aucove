@@ -82,6 +82,7 @@ fail_no_token = "There is no forge token: it is not in {sources} and `gh auth to
 fail_auth = "The forge rejected the token: it expired or was revoked."
 fail_other = "The identity could not be verified on the forge (`{kind}`)."
 fix_token = "Create the recommended token at {url} (pick the repository by hand) and keep it in `GH_TOKEN`."
+fix_token_codex = "If you already stored your token, do not create another one: follow the fix of `mcp_config`. If not, create the recommended one at {url} (pick the repository by hand) and keep it in `GH_TOKEN`."
 fix_owner_wide = "If its owner is the project's organization, edit it on GitHub (your photo → Settings → Developer settings → Personal access tokens) and choose only this repository under Repository access: there is no need to create another. Before saving, check that it stays that way, because GitHub may switch back to «All repositories» when you edit a token. If its owner is your account, create another one at {url}."
 fix_owner_wide_own = "Edit it on GitHub (your photo → Settings → Developer settings → Personal access tokens) and choose only this repository under Repository access: there is no need to create another. Before saving, check that it stays that way, because GitHub may switch back to «All repositories» when you edit a token."
 fix_git_email = "Turn on «Keep my email addresses private» on GitHub and run `git config user.email {email}`."
@@ -185,6 +186,10 @@ fail_servers = "`.mcp.json` declares other MCP servers besides `{name}`, or does
 fail_command = "The `{name}` server in `.mcp.json` is not `{name} mcp --stdio` in exec form."
 fix = "The lead sets it as in the template: only `{name}`, with `command` `{name}` and `args` `mcp`, `--stdio`."
 fix_missing = "The lead restores it with `{name} init`."
+warn_codex_token = "Codex does not pass `{var}` to `{name}`, because `.codex/config.toml` does not name it: there, `{name}` has no token and does not query GitHub."
+fix_codex_token = "The lead adds `env_vars = [\"{var}\"]` to `[mcp_servers.{server}]` in `.codex/config.toml` or, if it already has an `env_vars` list, adds `\"{var}\"` to it. It is only the name of the variable: the token does not go in the file. Then open another Codex session."
+warn_codex_invalid = "`.codex/config.toml` is not valid TOML: Codex cannot read it."
+fix_codex_invalid = "The lead fixes `.codex/config.toml`."
 
 [doctor.deputy]
 ok = "Deputy: @{deputy}."

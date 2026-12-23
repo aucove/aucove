@@ -729,7 +729,7 @@ Claude Code carga bajo demanda los `CLAUDE.md` y `.claude/rules/` de subcarpetas
 
 ### 8.6 Configuración de otras puertas
 
-`.mcp.json` declara solo el servidor `aucove` con `command: "aucove"` y `args: ["mcp", "--stdio"]` (SB04 de 10-seguridad). `.gemini/settings.json`, si se genera, fija `context.fileName: ["AGENTS.md"]` y el mismo servidor. `.codex/config.toml`, si se genera, declara `[mcp_servers.aucove]`; Codex solo lo carga en proyectos de confianza. El contenido de estos archivos es de 07-hooks y su render de 01-arquitectura; v0.1 no genera hooks para Codex ni Gemini CLI.
+`.mcp.json` declara solo el servidor `aucove` con `command: "aucove"` y `args: ["mcp", "--stdio"]` (SB04 de 10-seguridad). `.gemini/settings.json`, si se genera, fija `context.fileName: ["AGENTS.md"]` y el mismo servidor. `.codex/config.toml`, si existe, declara `[mcp_servers.aucove]`, con `env_vars = ["GH_TOKEN"]` para que el núcleo reciba el token (01-arquitectura §10.3); Codex solo lo carga en proyectos de confianza. Hasta que lo genere `init` (H4), lo agrega el responsable. El contenido de estos archivos es de 07-hooks y su render de 01-arquitectura; v0.1 no genera hooks para Codex ni Gemini CLI.
 
 ## 9. `.gitignore` y `.gitattributes`
 

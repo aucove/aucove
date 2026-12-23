@@ -13,6 +13,10 @@ profile_advisory = "The forge profile is `advisory`: GitHub does not enforce app
 deputy_missing = "`roles.yaml` declares no deputy: if the lead is away, nobody can approve."
 setup_pending = "Setup pending: `plan.md` or `roles.yaml` are still as init left them. The lead ({lead}) completes them in their setup task, with the `{skill}` skill."
 
+[context.token]
+no_token = "Your GitHub token is missing: `{name} doctor` says what to do."
+auth = "GitHub rejected your token: `{name} doctor` says what to do."
+
 [context.md]
 title = "# Context of the project {project}"
 versions = "Core {name} {version}, convention {convention}."

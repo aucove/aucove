@@ -52,7 +52,7 @@ hint = "Check `details.reason`; the admin guide explains how to create, publish,
 
 [error.E_AUTH_NOT_AUTHENTICATED]
 message = "There is no forge credential, or git has none to read the `init --repo` repository."
-hint = "Sign in to the forge; with `init --repo`, git also needs your GitHub session: sign in with a `git ls-remote` of the repository in your terminal, with Git Credential Manager."
+hint = "Sign in to the forge; inside a project, `aucove doctor` says what is missing. With `init --repo`, git also needs your GitHub session: sign in with a `git ls-remote` of the repository in your terminal, with Git Credential Manager."
 
 [error.E_AUTH_TOKEN_INVALID]
 message = "The forge rejected the credential (401)."

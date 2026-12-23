@@ -299,7 +299,7 @@ The first time, Git Credential Manager opens the browser for you to sign in to G
 
 #### 8. Open your agent in the project
 
-Open your agent in the project folder: with `claude` (or `codex`, `gemini`, `copilot`) in a terminal inside the folder, or by picking it in the Code tab of Claude Desktop or in your editor. The folder already carries what connects the agent to aucove: there is nothing else to install.
+Open your agent in the project folder: with `claude` (or `codex`, `gemini`, `copilot`) in a terminal inside the folder, or by picking it in the Code tab of Claude Desktop or in your editor. The folder already carries what connects the agent to aucove: there is nothing else to install. Codex needs one more file, which the lead adds once: see [If you use Codex](docs/en/setup-with-your-agent.md#if-you-use-codex).
 
 Ask it to run `aucove doctor`. It must say `[ok] identity`, with your username and a fine-grained token from `GH_TOKEN`. If it says there is no token, even though your terminal sees it (step 6), the app was opened before you stored it: quit it completely and open it again. On macOS, Claude Desktop also needs the token in its environment editor (step 6). In a freshly created project other warnings show up too, such as the missing deputy; the lead guide takes care of them.
 
@@ -678,7 +678,7 @@ La primera vez, Git Credential Manager abre el navegador para que inicies sesió
 
 #### 8. Abre tu agente en el proyecto
 
-Abre tu agente en la carpeta del proyecto: con `claude` (o `codex`, `gemini`, `copilot`) en una terminal dentro de la carpeta, o eligiéndola en la pestaña Code de Claude Desktop o en tu editor. La carpeta ya trae lo que conecta al agente con aucove: no hay que instalar nada más.
+Abre tu agente en la carpeta del proyecto: con `claude` (o `codex`, `gemini`, `copilot`) en una terminal dentro de la carpeta, o eligiéndola en la pestaña Code de Claude Desktop o en tu editor. La carpeta ya trae lo que conecta al agente con aucove: no hay que instalar nada más. Codex necesita un archivo más, que el responsable agrega una vez: mira [Si usas Codex](docs/es/configurar-con-agente.md#si-usas-codex).
 
 Pídele que corra `aucove doctor`. Debe decir `[ok] identity`, con tu usuario y un token fine-grained de `GH_TOKEN`. Si dice que no hay token, aunque tu terminal sí lo ve (paso 6), la app se abrió antes de que lo guardaras: ciérrala del todo y ábrela otra vez. En macOS, Claude Desktop necesita además el token en su editor de entorno (paso 6). En un proyecto recién creado también salen otros avisos, como que falta el suplente; los resuelve la guía del responsable.
 

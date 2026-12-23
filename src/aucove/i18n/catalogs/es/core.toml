@@ -52,7 +52,7 @@ hint = "Revisa `details.reason`; la guía del admin explica cómo crear, publica
 
 [error.E_AUTH_NOT_AUTHENTICATED]
 message = "No hay credencial de la forja, o git no tiene la suya para leer el repo de `init --repo`."
-hint = "Inicia sesión en la forja; con `init --repo`, git también necesita tu sesión de GitHub: inicia sesión con un `git ls-remote` del repo en tu terminal, con Git Credential Manager."
+hint = "Inicia sesión en la forja; dentro de un proyecto, `aucove doctor` dice qué falta. Con `init --repo`, git también necesita tu sesión de GitHub: inicia sesión con un `git ls-remote` del repo en tu terminal, con Git Credential Manager."
 
 [error.E_AUTH_TOKEN_INVALID]
 message = "La forja rechazó la credencial (401)."

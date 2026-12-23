@@ -843,8 +843,11 @@ def load_board(
     store: Store,
     now: datetime,
     mode: LoadMode,
+    failure: list[str] | None = None,
 ) -> Loaded | None:
     """Tablero según el modo; ``None`` si no hay forja ni caché utilizable.
+
+    En ``failure`` deja el motivo de la falla, también cuando devuelve ``None``.
 
     - ``live`` (``status``): lee la forja. Sin red (``E_NET_OFFLINE`` o ``E_NET_TIMEOUT``)
       usa la caché de hasta 7 días; cualquier otra falla se propaga.
@@ -876,6 +879,8 @@ def load_board(
         if mode == "live":
             raise
         reason = exc.code
+    if failure is not None:
+        failure.append(reason)
     return Loaded(cached, "cache", None, reason) if cached is not None else None
 
 
