@@ -66,6 +66,10 @@ hint = "Ask the lead for write access to the repository."
 message = "Your login changed and `roles.yaml` still has the old one."
 hint = "Ask the lead to update `roles.yaml` and run `sync-roles`."
 
+[error.E_AUTH_EMAIL_UNVERIFIED]
+message = "GitHub rejected the operation because your account has no verified email address."
+hint = "Verify your email at https://github.com/settings/emails: click “Resend verification email” and open the link you receive. Then repeat the operation; you do not need to change the token."
+
 [error.E_FORGE_NOT_FOUND]
 message = "The resource does not exist or is not visible to you (404)."
 hint = "Check the number and your access to the repository."
@@ -84,7 +88,7 @@ hint = "Another process changed the same resource; try again."
 
 [error.E_FORGE_UNEXPECTED]
 message = "The forge gave an unexpected response."
-hint = "Report the error with `details`."
+hint = "Report the error with `details`; if it has a `message`, that is what the forge answered."
 
 [error.E_FORGE_CAPABILITY_MISSING]
 message = "The profile or the forge does not allow this action."
@@ -345,6 +349,7 @@ W_FORGE_ACTIONS_RESTRICTED = "The Actions policy of the organization or the repo
 W_AUTH_BROAD_TOKEN = "The token has a broader scope than the project repository, or some people in `people` are outside collaborators who can only use a broad token."
 W_AUTH_WORKFLOW_SCOPE = "The token has the `workflow` scope: the agent can modify the workflows."
 W_AUTH_LOGIN_CHANGED = "Your login changed: you were identified by `forge_id`, or the operation is read-only."
+W_AUTH_EMAIL_UNVERIFIED = "GitHub rejected part of the operation because your account has no verified email address. Verify it at https://github.com/settings/emails and repeat the operation: without it, you will not be able to submit either."
 W_CONFIG_POLICY_FALLBACK = "The policy at the tip of the base branch is not valid; the previous valid version was used."
 W_PERM_DEPUTY_MISSING = "There is no deputy; the lead's PRs need a recorded bypass."
 W_STATE_CHECKOUT_SKIPPED = "The branch was not switched (dirty worktree or `checkout=false`)."

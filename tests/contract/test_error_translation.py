@@ -28,6 +28,7 @@ TABLE: dict[str, tuple[str | None, str | None, bool | None]] = {
     "auth": ("E_AUTH_TOKEN_INVALID", "AUTH", False),
     "permission": ("E_AUTH_INSUFFICIENT_SCOPE", "AUTH", False),
     "login_changed": ("E_AUTH_LOGIN_CHANGED", "AUTH", False),
+    "email_unverified": ("E_AUTH_EMAIL_UNVERIFIED", "AUTH", False),
     "not_found": ("E_FORGE_NOT_FOUND", "FORGE", False),
     "ref_exists": ("E_FORGE_CONFLICT", "FORGE", True),
     "ref_conflict": ("E_FORGE_CONFLICT", "FORGE", True),
@@ -47,7 +48,7 @@ OPS = ("claim", "release", "submit", "validate", "doctor")
 
 def test_table_covers_every_kind_of_08_2_1() -> None:
     assert set(TABLE) == set(RETRYABLE_BY_KIND) == {cls.kind for cls in ERROR_CLASSES}
-    assert len(TABLE) == 17
+    assert len(TABLE) == 18
 
 
 @pytest.mark.parametrize("kind", sorted(TABLE))
@@ -66,11 +67,11 @@ def test_code_area_and_retryable(kind: str, op: str) -> None:
 
 
 def test_network_and_auth_areas() -> None:
-    """05 §12.3 y 12 §3.3: timeout, unreachable y tls en NET; no_token, auth, permission y login_changed en AUTH."""
+    """05 §12.3 y 12 §3.3: la red (y TLS) en NET; el token, los permisos y la cuenta en AUTH."""
     net = {k for k, (code, area, _) in TABLE.items() if area == "NET"}
     auth = {k for k, (code, area, _) in TABLE.items() if area == "AUTH"}
     assert net == {"timeout", "unreachable", "tls"}
-    assert auth == {"no_token", "auth", "permission", "login_changed"}
+    assert auth == {"no_token", "auth", "permission", "login_changed", "email_unverified"}
     for kind in net | auth:
         code = code_for_forge_kind(kind, "submit")
         assert code is not None
@@ -103,6 +104,7 @@ def test_base_not_default_keeps_validation_kind() -> None:
         ("http_403", "AUTH"),
         ("http_404", "FORGE"),
         ("http_422", "FORGE"),
+        ("email_unverified", "AUTH"),
         ("http_5xx", "FORGE"),
         ("http_5xx_after", "FORGE"),
         ("rate_limit_primary", "FORGE"),

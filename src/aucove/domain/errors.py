@@ -52,6 +52,7 @@ _ERROR_TABLE: tuple[tuple[str, bool], ...] = (
     ("E_AUTH_TOKEN_INVALID", False),
     ("E_AUTH_INSUFFICIENT_SCOPE", False),
     ("E_AUTH_LOGIN_CHANGED", False),
+    ("E_AUTH_EMAIL_UNVERIFIED", False),
     ("E_FORGE_NOT_FOUND", False),
     ("E_FORGE_RATE_LIMITED", True),
     ("E_FORGE_UNAVAILABLE", True),
@@ -151,6 +152,7 @@ _WARNING_TABLE: tuple[str, ...] = (
     "W_AUTH_BROAD_TOKEN",
     "W_AUTH_WORKFLOW_SCOPE",
     "W_AUTH_LOGIN_CHANGED",
+    "W_AUTH_EMAIL_UNVERIFIED",
     "W_CONFIG_POLICY_FALLBACK",
     "W_PERM_DEPUTY_MISSING",
     "W_STATE_CHECKOUT_SKIPPED",
@@ -236,7 +238,7 @@ def exit_code(ok: bool, code: str | None) -> int:
     return EXIT_BY_AREA[spec.area]
 
 
-# Traducción de ForgeError.kind (08 §2.1) a códigos de operación: las 16 filas de
+# Traducción de ForgeError.kind (08 §2.1) a códigos de operación: las 17 filas de
 # 05 §12.3. 'pr_exists' no es error y 'ref_exists' depende de la operación.
 FORGE_KIND_CODES: Mapping[str, str | None] = MappingProxyType(
     {
@@ -244,6 +246,7 @@ FORGE_KIND_CODES: Mapping[str, str | None] = MappingProxyType(
         "auth": "E_AUTH_TOKEN_INVALID",
         "permission": "E_AUTH_INSUFFICIENT_SCOPE",
         "login_changed": "E_AUTH_LOGIN_CHANGED",
+        "email_unverified": "E_AUTH_EMAIL_UNVERIFIED",
         "not_found": "E_FORGE_NOT_FOUND",
         "ref_exists": "E_FORGE_CONFLICT",
         "ref_conflict": "E_FORGE_CONFLICT",

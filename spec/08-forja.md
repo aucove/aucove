@@ -281,6 +281,7 @@ Todas las excepciones heredan de `ForgeError(kind: str, message: str, retryable:
 | `ForgeAuthError` | `auth` | no | 401 |
 | `ForgePermissionError` | `permission` | no | 403 sin señal de límite; `hint` incluye `X-Accepted-GitHub-Permissions` |
 | `LoginChangedError` | `login_changed` | no | §6.4 |
+| `EmailUnverifiedError` | `email_unverified` | no | 403 o 422 porque la cuenta no tiene un correo verificado (REQ-FORGE-75) |
 | `ForgeNotFound` | `not_found` | no | 404 donde el método no devuelve `None` |
 | `RefAlreadyExists` (`.existing: Ref`) | `ref_exists` | no | §4.4 |
 | `RefConflict` (`.current: str \| None`) | `ref_conflict` | no | Actualización que no es avance rápido |
@@ -296,6 +297,8 @@ Todas las excepciones heredan de `ForgeError(kind: str, message: str, retryable:
 | `NetworkTLSError` | `tls` | no | Falla de TLS (certificado o negociación) |
 
 `BaseNotDefault` es una subclase de `ForgeValidationError` (`kind = "validation"`) que lanza `capabilities()` cuando `forge.base_branch` no es la rama por defecto (§3.2). El núcleo la traduce a `E_CONFIG_BASE_NOT_DEFAULT` (05-operaciones §12.3).
+
+- **REQ-FORGE-75:** El `message` de una excepción que viene de un 403 o de un 422 DEBE llevar lo que respondió GitHub: su `message` y el detalle de `errors[]`, porque un 422 suele decir solo «Validation Failed» y dar el motivo en esa lista. Si ese texto pide verificar el correo de la cuenta, el adaptador DEBE lanzar `EmailUnverifiedError`, no `ForgePermissionError` ni `ForgeValidationError`: al token no le falta nada. Sin un correo verificado, GitHub deja leer, pero no abrir Issues ni PR ni comentar, y puede rechazar también `git push`: un push rechazado por eso DEBE dar el mismo error, no el de un permiso (05-operaciones §12.1). El caso se reconoce por el texto porque la respuesta no trae otro dato; el SDK oficial de GitHub para Ruby hace lo mismo. El 403 de abrir un PR dice «At least one email address must be verified to do that.» (medido el 23/12/2026). El del push dice en sus líneas `remote:` «You must verify your email address.», según informes públicos de usuarios **[no verificado]**. El cuerpo del 422 de crear un Issue no está documentado **[no verificado]**: si no menciona el correo, queda como `ForgeValidationError` con ese texto.
 
 ### 2.2 Interfaz de administración (solo `init`; 00-marco D-62)
 
@@ -637,7 +640,7 @@ Los tokens fine-grained **no pueden** usar la API de Checks (limitación documen
 | `submit_review` | no | `list_reviews` y buscar una revisión del visor posterior a t0 |
 
 - **REQ-FORGE-35:** Un POST no idempotente NO DEBE reintentarse sin antes buscar el efecto de la tabla. Si lo encuentra, DEBE devolverlo como éxito.
-- **REQ-FORGE-36:** Ante un 422 en `create_pull_request`, el adaptador DEBE lanzar `PullRequestExists` si `find_pull_request(head, state="open")` encuentra uno, `NoCommitsBetween` si `compare(base, head).ahead_by == 0`, y `ForgeValidationError` en cualquier otro caso.
+- **REQ-FORGE-36:** Ante un 422 en `create_pull_request`, el adaptador DEBE lanzar `PullRequestExists` si `find_pull_request(head, state="open")` encuentra uno, `NoCommitsBetween` si `compare(base, head).ahead_by == 0`, y `ForgeValidationError` en cualquier otro caso (salvo el de REQ-FORGE-75).
 
 ## 5. Autenticación
 
@@ -777,7 +780,7 @@ GitHub permite cambiar el login. El id es durable ("durable user ID instead of t
 | 403/429 con `retry-after` | secundario | Si `retry-after` ≤ 10 s, esperar y reintentar 1 vez. Si no, `RateLimited` | esperar `retry-after`, hasta 3 veces |
 | 403/429 con `x-ratelimit-remaining: 0` | primario | `RateLimited(reset_at=x-ratelimit-reset)` sin reintentar | esperar hasta el reset si falta ≤ 15 min; si no, fallar |
 | 403/429 de límite secundario ("secondary rate limit" en el mensaje) sin `retry-after` y con `x-ratelimit-remaining` ≠ 0 | secundario | `RateLimited(reset_at = ahora + 60 s)` sin reintentar | esperar 60, 120 y 240 s |
-| otro 403 | permiso | `ForgePermissionError` | igual |
+| otro 403 | permiso | `ForgePermissionError`, o `EmailUnverifiedError` (REQ-FORGE-75) | igual |
 | 401 | autenticación | `ForgeAuthError` | igual |
 | 500/502/503/504, timeout, DNS o conexión rechazada | transitorio | Idempotente: 3 intentos con esperas de 0.5, 1 y 2 s (±50% de jitter). No idempotente: §4.7 | 5 intentos |
 | falla de TLS | `NetworkTLSError` | nunca se reintenta | igual |
@@ -976,6 +979,7 @@ assert fake.calls.count(kind="E") <= 5           # presupuesto de claim (§7.5)
 | `CT-ADM-01` a `CT-ADM-03` | ID de prueba | §10.3: la interfaz de administración |
 | `repo_settings`, `rulesets`, `list_labels`, `collaborator_permission`, `outside_collaborators`, `actions_policy`, `workflow_permissions`, `org_settings` | métodos de `ForgeAdapter` | §2: lecturas de configuración con el token de la persona (00-marco D-65) |
 | REQ-FORGE-73 | requisito | §2: las lecturas de configuración del adaptador |
+| `EmailUnverifiedError`, REQ-FORGE-75 | clase de Python y requisito | §2.1: la cuenta sin un correo verificado y lo que respondió GitHub |
 | `CT-CFG-01`, `CT-CFG-02` | ID de prueba | §10.3: las lecturas de configuración |
 
 ## 13. Preguntas abiertas

@@ -69,6 +69,7 @@ from .gitwork import (
     fetch_task,
     guard_remote,
     merge,
+    push_error,
     push_task,
     write_dropped,
 )
@@ -492,10 +493,8 @@ def push(ctx: OpContext, git: Git, snap: BaseSnapshot, work: Work, t: Translator
             check_claim(git, work.number)
             integrate(ctx, git, snap, work, t, warnings)
             result = push_task(git, work.number)
-    if result.outcome == "non_ff":
-        raise OpError("E_FORGE_PUSH_REJECTED", details={"reason": "non_fast_forward"})
-    if result.outcome == "rejected":
-        raise OpError("E_FORGE_PUSH_REJECTED", details={"reason": result.reason})
+    if result.outcome in ("non_ff", "rejected"):
+        raise push_error(result)
     if result.outcome == "offline":
         warnings.append(make_warning("W_NET_OFFLINE", t))
         return False

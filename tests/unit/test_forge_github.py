@@ -27,6 +27,7 @@ from aucove.forge import github as gh
 from aucove.forge.base import (
     NULL_SHA,
     BaseNotDefault,
+    EmailUnverifiedError,
     EnvironmentInfo,
     FileChange,
     ForgeAdapter,
@@ -430,6 +431,60 @@ def test_forbidden_without_limit_signal_is_permission_with_hint() -> None:
     with pytest.raises(ForgePermissionError) as info:
         make(api).create_ref("task/1", SHA_A)  # sin traductor: la cabecera tal cual (08 §2.1)
     assert info.value.hint == "X-Accepted-GitHub-Permissions: contents=write"
+
+
+VERIFY_EMAIL = "At least one email address must be verified to do that."
+
+
+@pytest.mark.parametrize(("errors", "detail"), [
+    ([{"resource": "Issue", "field": "title", "code": "missing_field"}], ": Issue.title: missing_field"),
+    ([{"resource": "Issue", "code": "custom", "message": "title is too long"}], ": Issue: title is too long"),
+    (["Can not approve your own pull request"], ": Can not approve your own pull request"),
+    ("Can not approve your own pull request", ": Can not approve your own pull request"),
+    ([{"code": "invalid"}, {"code": "invalid"}, "otro"], ": invalid; otro"),  # sin repetidos
+    ([None, 3, {}, {"message": 5}], ""),
+    (None, ""),
+])
+def test_a_422_says_the_detail_of_errors(errors: object, detail: str) -> None:
+    """REQ-FORGE-75: ``message`` suele decir solo «Validation Failed» y el motivo va en ``errors``."""
+    api = Api().on("POST", "issues", Reply(422, {"message": "Validation Failed", "errors": errors}))
+    with pytest.raises(ForgeValidationError) as info:
+        make(api).create_issue("t", "b", op_id="o-1")
+    assert str(info.value) == f"create_issue: HTTP 422: Validation Failed{detail}"
+
+
+def test_the_detail_of_errors_is_bounded() -> None:
+    api = Api().on("POST", "issues", Reply(422, {"message": "Validation Failed", "errors": ["x" * 5000]}))
+    with pytest.raises(ForgeValidationError) as info:
+        make(api).create_issue("t", "b", op_id="o-1")
+    assert str(info.value) == "create_issue: HTTP 422: " + ("Validation Failed: " + "x" * 5000)[:500]
+
+
+def test_an_unverified_email_is_not_a_missing_permission() -> None:
+    """REQ-FORGE-75: sin un correo verificado, GitHub rechaza Issues, PR y comentarios; al token no le falta nada."""
+    forbidden = Reply(403, {"message": VERIFY_EMAIL}, {"X-Accepted-GitHub-Permissions": "pull_requests=write"})
+    api = Api().on("POST", "pulls", forbidden).on("POST", "issues/3/comments", forbidden)
+    failed = {"message": "Validation Failed", "errors": [{"resource": "Issue", "code": "custom", "message": VERIFY_EMAIL}]}
+    api.on("POST", "issues", Reply(422, failed))
+    adapter = make(api)
+    calls = (
+        (403, lambda: adapter.create_pull_request(head="task/1", base="main", title="t", body="b")),
+        (403, lambda: adapter.create_comment(3, "b", op_id="o-1")),
+        (422, lambda: adapter.create_issue("t", "b", op_id="o-2")),
+    )
+    for status, call in calls:
+        with pytest.raises(EmailUnverifiedError) as info:
+            call()
+        assert (info.value.http_status, info.value.retryable, info.value.hint) == (status, False, None)
+        assert VERIFY_EMAIL in str(info.value)
+
+
+def test_an_unverified_email_in_the_422_of_a_pull_request() -> None:
+    api = Api().on("POST", "pulls", Reply(422, {"message": "Validation Failed", "errors": [VERIFY_EMAIL]}))
+    cmp = {"status": "ahead", "ahead_by": 1, "behind_by": 0, "merge_base_commit": {"sha": SHA_A}, "files": []}
+    api.on("GET", "pulls", []).on("GET", "compare/main...task/1", cmp)
+    with pytest.raises(EmailUnverifiedError):  # REQ-FORGE-36, salvo este caso
+        make(api).create_pull_request(head="task/1", base="main", title="t", body="b")
 
 
 def test_unauthorized_invalidates_identity() -> None:
@@ -1234,6 +1289,17 @@ def test_web_update_by_push_without_force() -> None:
     git = Git((1, b"!\tx:refs/heads/task/1\t[rejected] (non-fast-forward)\nDone\n", b""))
     with pytest.raises(RefConflict):
         make(api, env=WEB, run_git=git).update_ref("task/1", SHA_B)
+
+
+def test_web_push_of_an_account_without_a_verified_email() -> None:
+    """REQ-FORGE-75: sin esto, el push dudoso acababa en ``NetworkTimeout`` («repite la operación»)."""
+    said = b"remote: You must verify your email address.\nremote: See https://github.com/settings/emails.\nfatal: 403\n"
+    api = Api().on("GET", "git/ref/heads/task/1", 404)
+    with pytest.raises(EmailUnverifiedError):
+        make(api, env=WEB, run_git=Git((128, b"", said))).create_ref("task/1", SHA_B)
+    api = Api().on("GET", "git/ref/heads/task/1", ref_json("task/1", SHA_C))
+    with pytest.raises(EmailUnverifiedError):
+        make(api, env=WEB, run_git=Git((128, b"", said))).update_ref("task/1", SHA_B)
 
 
 def test_write_mode_can_only_be_forced_outside_the_web() -> None:

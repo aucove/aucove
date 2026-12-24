@@ -46,7 +46,7 @@ from ..forge.base import ForgeError
 from ..i18n import LANGS, translator
 from .context import env_flag
 from .fit import fit
-from .registry import forge_error_code
+from .registry import forge_op_error
 from .result import OpError, Result, WarningObj, make_warning, ok
 from .save import is_staff
 from .snapshot import (
@@ -385,9 +385,9 @@ def run(ctx: OpContext, *, policy: object = None, now: object = None) -> Result:
             if ev is not None:
                 _task(state, ev)
         except ForgeError as exc:  # una lectura: la ejecución siguiente retoma (REQ-TASK-36)
-            code, details = forge_error_code(exc)
-            raise OpError(code, details={**details, "task": issue.number},
-                          warnings=[*warnings, *state.warnings]) from exc
+            err = forge_op_error(exc, ctx)
+            raise OpError(err.code, details={**(err.details or {}), "task": issue.number},
+                          warnings=[*warnings, *state.warnings, *err.warnings]) from exc
         except OpError as exc:  # el paso canónico expire falló: failure_data de esa tarea
             raise OpError(exc.code, details={**(exc.details or {}), "task": issue.number}, data=exc.data,
                           warnings=[*warnings, *state.warnings, *exc.warnings]) from exc

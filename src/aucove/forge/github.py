@@ -79,6 +79,7 @@ from .base import (
     Comment,
     CommitInfo,
     Comparison,
+    EmailUnverifiedError,
     EnvironmentInfo,
     FileChange,
     FileContent,
@@ -114,6 +115,8 @@ from .base import (
     SecretScope,
     WorkflowPermissions,
     WorkflowRun,
+    asks_to_verify_email,
+    push_asks_to_verify_email,
     rules_summary,
 )
 from .cache import CacheBackend, CachedCapabilities, ForgeCaches, HttpEntry, HttpKey, parse_time
@@ -337,17 +340,33 @@ def _next_link(header: str | None) -> str | None:
     return None
 
 
+def _error_detail(item: object) -> str:
+    """Un elemento de ``errors[]``: un texto, o un objeto con ``message`` o ``code`` y dónde."""
+    if isinstance(item, str):
+        return item
+    if not isinstance(item, dict):
+        return ""
+    where = ".".join(v for v in (item.get("resource"), item.get("field")) if isinstance(v, str) and v)
+    what = next((v for v in (item.get("message"), item.get("code")) if isinstance(v, str) and v), "")
+    return f"{where}: {what}" if where and what else where or what
+
+
 def _message(body: bytes) -> str:
-    """``message`` del cuerpo JSON de un error de GitHub (sin el resto del cuerpo)."""
+    """Lo que dice GitHub en un error: ``message`` y el detalle de ``errors[]`` (REQ-FORGE-75).
+
+    Un 422 suele traer un ``message`` genérico («Validation Failed») y el motivo en ``errors``.
+    """
     try:
         data = json.loads(body.decode("utf-8")) if body else None
     except (UnicodeDecodeError, ValueError, RecursionError):
         return ""
-    if isinstance(data, dict):
-        msg = data.get("message")
-        if isinstance(msg, str):
-            return msg[:500]
-    return ""
+    if not isinstance(data, dict):
+        return ""
+    msg = data.get("message")
+    errors = data.get("errors")
+    items = errors if isinstance(errors, list) else [errors]
+    detail = "; ".join(dict.fromkeys(d for d in map(_error_detail, items) if d))  # sin repetidos
+    return ": ".join(part for part in (msg if isinstance(msg, str) else "", detail) if part)[:500]
 
 
 def _int_header(value: str | None) -> int | None:
@@ -1028,6 +1047,9 @@ class GitHubAdapter:
         return out
 
     def _classify(self, label: str, e: _HttpError) -> ForgeError:
+        if e.status in (403, 422) and asks_to_verify_email(e.message):
+            # REQ-FORGE-75: al token no le falta nada, así que no va la pista de los permisos.
+            return EmailUnverifiedError(f"{label}: HTTP {e.status}: {e.message}", http_status=e.status)
         if e.status == 403:
             # 08 §2.1: el hint incluye X-Accepted-GitHub-Permissions (o el permiso de §4.2).
             perms = e.headers.get("x-accepted-github-permissions") or _PERMISSIONS.get(label)
@@ -1541,11 +1563,13 @@ class GitHubAdapter:
         """Reclamo por push con lease en la web (REQ-FORGE-67; 00-marco D-41 y D-42)."""
         ref = f"refs/{namespace}/{branch}"
         cause: Exception | None = None
+        unverified = False
         try:
-            rc, out, _err = self._git(
+            rc, out, err = self._git(
                 "create_ref", ["push", "--porcelain", f"--force-with-lease={ref}:", "origin", f"{sha}:{ref}"]
             )
             outcome = _push_outcome(rc, out, ref)
+            unverified = rc != 0 and push_asks_to_verify_email(err)
         except ForgeUnsupported:
             raise
         except Exception as exc:  # noqa: BLE001 - git falló o no respondió: resultado ambiguo
@@ -1555,6 +1579,8 @@ class GitHubAdapter:
             return existing
         if existing is not None:
             raise RefAlreadyExists(f"create_ref: push {outcome}", existing=existing)
+        if unverified:  # REQ-FORGE-75
+            raise EmailUnverifiedError("create_ref: the push was rejected: the account has no verified email")
         if outcome == "rejected":
             raise ForgeValidationError("create_ref: the push was rejected and the ref does not exist")
         if outcome == "accepted":
@@ -1587,9 +1613,11 @@ class GitHubAdapter:
     def _update_ref_by_push(self, branch: str, sha: str) -> Ref:
         """``git push`` sin ``--force``: solo avance rápido (REQ-FORGE-68)."""
         ref = f"refs/heads/{branch}"
+        unverified = False
         try:
-            rc, out, _err = self._git("update_ref", ["push", "--porcelain", "origin", f"{sha}:{ref}"])
+            rc, out, err = self._git("update_ref", ["push", "--porcelain", "origin", f"{sha}:{ref}"])
             outcome = _push_outcome(rc, out, ref)
+            unverified = rc != 0 and push_asks_to_verify_email(err)
         except ForgeUnsupported:
             raise
         except Exception:  # noqa: BLE001 - resultado ambiguo
@@ -1599,6 +1627,8 @@ class GitHubAdapter:
         existing = self._confirm_ref(branch, "heads", _present if outcome == "rejected" else _at(sha))
         if existing is not None and existing.sha == sha:
             return existing
+        if unverified:  # REQ-FORGE-75
+            raise EmailUnverifiedError("update_ref: the push was rejected: the account has no verified email")
         if outcome == "rejected":
             raise RefConflict("update_ref: the push is not a fast forward", current=existing.sha if existing else None)
         raise NetworkTimeout("update_ref: ambiguous push")
@@ -2255,7 +2285,7 @@ class GitHubAdapter:
                 ahead = None
             if ahead == 0:
                 raise NoCommitsBetween(e.message, http_status=422) from e
-            raise ForgeValidationError(f"create_pull_request: HTTP 422: {e.message}", http_status=422) from e
+            raise self._classify("create_pull_request", e) from e
         except (NetworkTimeout, ForgeUnavailable):  # §4.7: find_pull_request(head)
             existing = self.find_pull_request(head, state="open")
             if existing is not None:

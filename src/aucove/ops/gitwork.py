@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Literal
 from .. import _meta
 from ..domain.paths import classify
 from ..domain.text import same_login
+from ..forge.base import push_asks_to_verify_email
 from ..localstore.store import atomic_write, ensure_root
 from ..vcs.git import GitError, GitUnavailable
 from .context import env_flag, testing
@@ -64,6 +65,7 @@ __all__ = [
     "guard_remote",
     "last_claim_commit",
     "merge",
+    "push_error",
     "push_ref",
     "push_task",
     "remote_heads",
@@ -292,6 +294,8 @@ def push_ref(git: Git, ref: str, rev: str = "HEAD") -> PushResult:
     except (GitError, GitUnavailable):
         return PushResult("offline")
     err = _text(proc.stderr)
+    if proc.returncode != 0 and push_asks_to_verify_email(err):  # llega con un 403, como un permiso
+        return PushResult("rejected", "email_unverified")
     for line in _text(proc.stdout).splitlines():
         parts = line.split("\t")
         if len(parts) < 2 or len(parts[0]) != 1 or parts[1].rsplit(":", 1)[-1] != ref:
@@ -311,6 +315,18 @@ def push_ref(git: Git, ref: str, rev: str = "HEAD") -> PushResult:
     if any(h in low for h in _NETWORK):
         return PushResult("offline")
     return PushResult("rejected", "transport")
+
+
+def push_error(result: PushResult, **details: object) -> OpError:
+    """El error de un push que GitHub no aceptó (``non_ff`` o ``rejected``).
+
+    ``E_FORGE_PUSH_REJECTED`` con su ``reason`` o, si a la cuenta le falta verificar el correo,
+    ``E_AUTH_EMAIL_UNVERIFIED``: la sesión de git está bien (08-forja REQ-FORGE-75).
+    """
+    if result.reason == "email_unverified":
+        return OpError("E_AUTH_EMAIL_UNVERIFIED", details={"kind": "email_unverified", **details})
+    reason = "non_fast_forward" if result.outcome == "non_ff" else (result.reason or "rejected")
+    return OpError("E_FORGE_PUSH_REJECTED", details={"reason": reason, **details})
 
 
 # -- fusión y conflictos (04 §6.2) --------------------------------------------------------------

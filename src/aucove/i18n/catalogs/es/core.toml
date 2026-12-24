@@ -66,6 +66,10 @@ hint = "Pide al responsable acceso de escritura al repositorio."
 message = "Tu login cambió y `roles.yaml` conserva el anterior."
 hint = "Pide al responsable que actualice `roles.yaml` y ejecute `sync-roles`."
 
+[error.E_AUTH_EMAIL_UNVERIFIED]
+message = "GitHub rechazó la operación porque tu cuenta no tiene un correo verificado."
+hint = "Verifica tu correo en https://github.com/settings/emails: pulsa «Resend verification email» y abre el enlace que te llegue. Después repite la operación; no hace falta cambiar el token."
+
 [error.E_FORGE_NOT_FOUND]
 message = "El recurso no existe o no es visible para ti (404)."
 hint = "Verifica el número y tu acceso al repositorio."
@@ -84,7 +88,7 @@ hint = "Otro proceso cambió el mismo recurso; reintenta."
 
 [error.E_FORGE_UNEXPECTED]
 message = "La forja dio una respuesta no prevista."
-hint = "Reporta el error con `details`."
+hint = "Reporta el error con `details`; si trae `message`, es lo que respondió la forja."
 
 [error.E_FORGE_CAPABILITY_MISSING]
 message = "El perfil o la forja no permite esta acción."
@@ -345,6 +349,7 @@ W_FORGE_ACTIONS_RESTRICTED = "La política de Actions de la organización o del 
 W_AUTH_BROAD_TOKEN = "El token tiene un alcance más amplio que el repositorio del proyecto, o hay personas de `people` que son colaboradoras externas y solo pueden usar un token amplio."
 W_AUTH_WORKFLOW_SCOPE = "El token tiene el alcance `workflow`: el agente puede modificar los workflows."
 W_AUTH_LOGIN_CHANGED = "Tu login cambió: se te identificó por `forge_id`, o la operación es de lectura."
+W_AUTH_EMAIL_UNVERIFIED = "GitHub rechazó parte de la operación porque tu cuenta no tiene un correo verificado. Verifícalo en https://github.com/settings/emails y repite la operación: sin eso, tampoco podrás entregar."
 W_CONFIG_POLICY_FALLBACK = "La política de la punta de la rama base no es válida; se usó la versión válida anterior."
 W_PERM_DEPUTY_MISSING = "No hay suplente; los PR del responsable necesitan un bypass registrado."
 W_STATE_CHECKOUT_SKIPPED = "No se cambió de rama (árbol sucio o `checkout=false`)."

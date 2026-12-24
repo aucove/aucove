@@ -89,8 +89,9 @@ The deputy and the article editor set up as researchers. If you will only work f
 If you do not have an account, create one at [github.com/signup](https://github.com/signup). Then:
 
 1. On GitHub, click your photo, at the top right, and go to **Settings** → **Emails**.
-2. Check **Keep my email addresses private**.
-3. Copy the address shown on that page, of the form `<number>+<your-username>@users.noreply.github.com`. You use it in step 3, so that your personal email does not end up in the project history.
+2. If **Resend verification email** appears under your address, click it and open the link you receive. Without a verified email, GitHub does not let you accept the invitation to the organization, create your token, or open Issues and PRs.
+3. Check **Keep my email addresses private**.
+4. Copy the address shown on that page, of the form `<number>+<your-username>@users.noreply.github.com`. You use it in step 3, so that your personal email does not end up in the project history.
 
 #### 2. The organization and the empty repo
 
@@ -468,8 +469,9 @@ El suplente y el editor del artículo se configuran como investigadores. Si solo
 Si no tienes cuenta, créala en [github.com/signup](https://github.com/signup). Después:
 
 1. En GitHub, pulsa tu foto, arriba a la derecha, y entra a **Settings** → **Emails**.
-2. Marca **Keep my email addresses private**.
-3. Copia la dirección que aparece en esa página, de la forma `<número>+<tu-usuario>@users.noreply.github.com`. La usas en el paso 3, para que tu correo personal no quede en la historia del proyecto.
+2. Si debajo de tu correo aparece **Resend verification email**, púlsalo y abre el enlace que te llegue. Sin un correo verificado, GitHub no te deja aceptar la invitación a la organización, crear tu token ni abrir Issues y PR.
+3. Marca **Keep my email addresses private**.
+4. Copia la dirección que aparece en esa página, de la forma `<número>+<tu-usuario>@users.noreply.github.com`. La usas en el paso 3, para que tu correo personal no quede en la historia del proyecto.
 
 #### 2. La organización y el repo vacío
 

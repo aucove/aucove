@@ -211,7 +211,7 @@ Cada operación de varios pasos declara pasos ordenados con un `id` estable (en 
 
 **REQ-OPS-24.** Si falla un paso canónico, la operación DEBE devolver `ok=false` con `data = failure_data`, que lleva el estado de cada paso (`done`, `skipped`, `failed`, `pending` o `compensated`). Los pasos anteriores se conservan, salvo que §9 defina una compensación.
 
-**REQ-OPS-25.** Si falla un paso reflejo, la operación DEBE devolver `ok=true` con el aviso `W_FORGE_REFLECTION_FAILED` (`details.step`). La siguiente ejecución lo completa.
+**REQ-OPS-25.** Si falla un paso reflejo, la operación DEBE devolver `ok=true` con el aviso `W_FORGE_REFLECTION_FAILED` (`details.step`). La siguiente ejecución lo completa. Si falló porque la cuenta no tiene un correo verificado (`email_unverified`, §12.3), DEBE agregar también `W_AUTH_EMAIL_UNVERIFIED`: repetir no basta, y la persona tiene que saberlo antes de seguir trabajando.
 
 **REQ-OPS-26.** Solo se compensa cuando el estado parcial rompe un invariante. En v0.1 el único caso es `claim`: si la tarea deja de ser reclamable después de crear la ref, se borra la ref solo si un GET inmediatamente anterior confirma que apunta al `claim_sha` de este intento (DELETE no es condicional; la ventana se acepta).
 
@@ -557,11 +557,11 @@ Ejemplo de respuesta:
   2. `scope_check`: aplica `check_path(mode="commit")` de 06-permisos §2.4 a cada archivo cambiado (incluidos los nuevos, los renombrados y los borrados; limitado a `paths` si se indica). Si hay alguna denegación, falla con `E_PERM_PATH_DENIED` y `details.paths[] {path, reason_code}`, sin hacer commit.
   3. `commit` (canónico): hace el commit con los trailers de 11-trazabilidad §2.5, a partir de `ai_use`, `ai_tool` y `ai_model`.
   4. `integrate_remote`: si `origin/task/<n>` avanzó desde otra máquina, lo trae y lo fusiona en la local (04-tareas REQ-TASK-49). Un conflicto deja la fusión en curso y falla con `E_STATE_MERGE_CONFLICT` (`resolvable:true`).
-  5. `push` (canónico): sube sin forzar. Si GitHub lo rechaza, `E_FORGE_PUSH_REJECTED` con `details.reason`. En una sesión en la nube también sube con `git push` (`write_mode=git`, 08-forja REQ-FORGE-56; 00-marco D-41); `commit_files` (08-forja §4.5) solo se usa si `AUCOVE_FORGE_WRITE_MODE=api` lo fuerza fuera de la web (08-forja REQ-FORGE-56).
+  5. `push` (canónico): sube sin forzar. Si GitHub lo rechaza, `E_FORGE_PUSH_REJECTED` con `details.reason` o, si es porque la cuenta no tiene un correo verificado, `E_AUTH_EMAIL_UNVERIFIED`. En una sesión en la nube también sube con `git push` (`write_mode=git`, 08-forja REQ-FORGE-56; 00-marco D-41); `commit_files` (08-forja §4.5) solo se usa si `AUCOVE_FORGE_WRITE_MODE=api` lo fuerza fuera de la web (08-forja REQ-FORGE-56).
   6. `renew` (reflejo): si la tarea estaba `expired`, quita `state:expired`.
 - **Idempotencia:** sin cambios y sin commits pendientes, termina con `ok=true`, `commit:null` y `pushed:false`. Si el commit se hizo y el push falló, repetir sube lo pendiente.
 - **data:** `data_save`. **Avisos:** `W_VALIDATION_MODEL_MISMATCH`, `W_VALIDATION_NONE_WITH_AGENT`, `W_CLAIM_EXPIRING`. **Sin red:** hace el commit, omite `integrate_remote` y el push, agrega `W_NET_OFFLINE` y termina con `ok=true`.
-- **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_CLAIM_NOT_HELD`, `E_PERM_PATH_DENIED`, `E_STATE_MERGE_CONFLICT`, `E_STATE_MERGE_IN_PROGRESS`, `E_STATE_BASE_REWRITTEN`, `E_FORGE_PUSH_REJECTED`, `E_CONFIG_POLICY_UNAVAILABLE`, `E_CONFIG_GIT_UNAVAILABLE`.
+- **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_CLAIM_NOT_HELD`, `E_PERM_PATH_DENIED`, `E_STATE_MERGE_CONFLICT`, `E_STATE_MERGE_IN_PROGRESS`, `E_STATE_BASE_REWRITTEN`, `E_AUTH_*`, `E_FORGE_PUSH_REJECTED`, `E_CONFIG_POLICY_UNAVAILABLE`, `E_CONFIG_GIT_UNAVAILABLE`.
 
 ### 9.15 `aucove update` · `update_branch`
 
@@ -578,7 +578,7 @@ Ejemplo de respuesta:
 - **`--abort`:** ejecuta `git merge --abort` (`result:"aborted"`). Con `--escalate <motivo>`, los pasos `abort` y `escalate` agregan además `flag:blocked` y publican el comentario con el marcador `escalation` que menciona al `lead` (04-tareas REQ-TASK-50); `result:"escalated"`.
 - **Idempotencia:** si la rama no está atrasada ni adelantada, termina con `result:"up_to_date"`. `--abort` sin una fusión en curso termina con `ok=true`.
 - **data:** `data_update`. **Sin red:** integra la `origin/<base>` local, no sube, agrega `W_NET_OFFLINE`. **Avisos:** `W_STATE_MAIN_BROKEN` si hay un Issue `main-broken` abierto (04-tareas §10.3).
-- **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_CLAIM_NOT_HELD`, `E_STATE_MERGE_CONFLICT`, `E_STATE_MERGE_IN_PROGRESS`, `E_STATE_BASE_REWRITTEN`, `E_FORGE_PUSH_REJECTED`, `E_VALIDATION_INPUT`, `E_FORGE_*`, `E_NET_*`.
+- **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_CLAIM_NOT_HELD`, `E_STATE_MERGE_CONFLICT`, `E_STATE_MERGE_IN_PROGRESS`, `E_STATE_BASE_REWRITTEN`, `E_FORGE_PUSH_REJECTED`, `E_VALIDATION_INPUT`, `E_AUTH_*`, `E_FORGE_*`, `E_NET_*`.
 
 ### 9.16 `aucove switch <n>` · `switch_task`
 
@@ -672,7 +672,7 @@ Obligatorio: `summary`. Los textos de `note` suman como máximo 4 000 caracteres
 - **Evidencia:** con red, al terminar copia a `.aucove/evidence/` los registros `ci:evidence` de los PR propios que aún no estén copiados (REQ-OPS-66). No sella (04-tareas REQ-TASK-79).
 - **Idempotencia:** repetir la entrega actualiza el mismo PR y nunca crea un segundo. Sin un `head_sha` nuevo no hay ronda nueva ni se pide revisión otra vez (04-tareas REQ-TASK-52).
 - **data:** `data_submit`, con `round`, `state` y `next: ["record-assessment"]`. **Avisos:** `W_STATE_MAIN_BROKEN`, `W_PERM_DEPUTY_MISSING`, `W_FORGE_PROFILE_ADVISORY`, `W_VALIDATION_MODEL_MISMATCH`, `W_VALIDATION_NONE_WITH_AGENT`. **Sin red:** completa los pasos 1 a 3 (commit local) y falla con `E_NET_OFFLINE` y `failure_data`. Repetir la operación retoma desde el push.
-- **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_STATE_INVALID_TRANSITION`, `E_CLAIM_NOT_HELD`, `E_VALIDATION_INPUT`, `E_VALIDATION_NOTE_MISSING`, `E_VALIDATION_FAILED`, `E_VALIDATION_AI_USE_UNDECLARED`, `E_VALIDATION_AI_USE_CONFLICT`, `E_VALIDATION_SIGNOFF_MISSING`, `E_VALIDATION_ASSISTED_BY_MISSING`, `E_PERM_PATH_DENIED`, `E_STATE_MERGE_CONFLICT`, `E_STATE_BASE_REWRITTEN`, `E_STATE_PR_DRAFT`, `E_FORGE_*`, `E_NET_*`.
+- **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_STATE_INVALID_TRANSITION`, `E_CLAIM_NOT_HELD`, `E_VALIDATION_INPUT`, `E_VALIDATION_NOTE_MISSING`, `E_VALIDATION_FAILED`, `E_VALIDATION_AI_USE_UNDECLARED`, `E_VALIDATION_AI_USE_CONFLICT`, `E_VALIDATION_SIGNOFF_MISSING`, `E_VALIDATION_ASSISTED_BY_MISSING`, `E_PERM_PATH_DENIED`, `E_STATE_MERGE_CONFLICT`, `E_STATE_BASE_REWRITTEN`, `E_STATE_PR_DRAFT`, `E_AUTH_*`, `E_FORGE_*`, `E_NET_*`.
 
 ### 9.19 `aucove expire-claims`
 
@@ -871,11 +871,12 @@ En Claude Code, las herramientas se llaman `mcp__aucove__<tool>` y las reglas se
 | `E_AUTH_TOKEN_INVALID` | La forja rechaza la credencial (401) | no | Vuelve a iniciar sesión. | ops F |
 | `E_AUTH_INSUFFICIENT_SCOPE` | 403 que no es un límite de uso: falta permiso | no | Pide al responsable acceso de escritura al repositorio. | ops F |
 | `E_AUTH_LOGIN_CHANGED` | Tu login cambió y `roles.yaml` conserva el anterior (08-forja §6.4) | no | Pide al responsable que actualice `roles.yaml` y ejecute `sync-roles`. | ops F de escritura |
+| `E_AUTH_EMAIL_UNVERIFIED` | La forja rechaza la escritura o el push porque la cuenta no tiene un correo verificado (08-forja REQ-FORGE-75) | no | Verifica tu correo en https://github.com/settings/emails: pulsa «Resend verification email» y abre el enlace que te llegue. Después repite la operación; no hace falta cambiar el token. | ops F de escritura |
 | `E_FORGE_NOT_FOUND` | El recurso no existe o no es visible (404) | no | Verifica el número y tu acceso al repositorio. | ops F |
 | `E_FORGE_RATE_LIMITED` | Límite primario o secundario (403/429) | sí | Espera `details.retry_after_s` segundos y reintenta. | ops F |
 | `E_FORGE_UNAVAILABLE` | Error 5xx de la forja | sí | La forja no responde; reintenta en unos minutos. | ops F |
 | `E_FORGE_CONFLICT` | 409 o una modificación concurrente persistente | sí | Otro proceso cambió el mismo recurso; reintenta. | ops F |
-| `E_FORGE_UNEXPECTED` | Respuesta no prevista (`details.status`) | no | Reporta el error con `details`. | ops F |
+| `E_FORGE_UNEXPECTED` | Respuesta no prevista (`details.status`) | no | Reporta el error con `details`; si trae `message`, es lo que respondió la forja. | ops F |
 | `E_FORGE_CAPABILITY_MISSING` | El perfil o la forja no permite la acción | no | Revisa `aucove doctor` (perfil de capacidades). | `init` |
 | `E_FORGE_PUSH_REJECTED` | Push rechazado por protección, proxy o hook, sin ser un avance no rápido. `details.reason` incluye `workflow_permission` cuando el token no puede cambiar workflows (08-forja §5.4) y `permission` cuando git no tiene credenciales para subir | no | Revisa `details.reason`: con `permission`, git no tiene tu sesión de GitHub (inicia sesión con Git Credential Manager); en sesiones en la nube, ver 08-forja. | `save`, `update`, `submit`, `decision.propose`, `init` |
 | `E_NET_OFFLINE` | DNS, conexión rechazada o timeout de conexión; también con `AUCOVE_OFFLINE=1` | sí | Tu trabajo local se conservó; repite cuando haya red. | ops con "requiere" o "degradada" |
@@ -954,6 +955,7 @@ En Claude Code, las herramientas se llaman `mcp__aucove__<tool>` y las reglas se
 | `W_AUTH_BROAD_TOKEN` | El token tiene un alcance más amplio que el repositorio del proyecto (08-forja REQ-FORGE-39). Con `details.reason: "outside_collaborator"` y `details.logins`, avisa al `lead` de personas de `people` que son colaboradoras externas y solo pueden usar un token amplio (06-permisos REQ-PERM-55) | `doctor` y la primera op F del día; `init` y `doctor` del `lead`, para `outside_collaborator` |
 | `W_AUTH_WORKFLOW_SCOPE` | El token tiene el alcance `workflow`: el agente puede modificar los workflows (08-forja REQ-FORGE-40) | `doctor`, ops F |
 | `W_AUTH_LOGIN_CHANGED` | Tu login cambió: se identificó por `forge_id`, o la operación es de lectura (08-forja §6.4) | ops F |
+| `W_AUTH_EMAIL_UNVERIFIED` | Falló un paso reflejo porque la cuenta no tiene un correo verificado (08-forja REQ-FORGE-75): hay que verificarlo antes de repetir | ops de varios pasos |
 | `W_CONFIG_POLICY_FALLBACK` | La política de la punta de la base no valida; se usó la versión válida anterior (`details.sha`: el de `roles.yaml` si ese archivo usó respaldo y, si no, el de `project.yaml`; `details.files`: archivo → sha de la versión usada de cada uno; 06-permisos REQ-PERM-4) | ops que leen la política |
 | `W_PERM_DEPUTY_MISSING` | No hay suplente; los PR del responsable necesitan bypass registrado (D-17) | `doctor`, `init`, `submit` |
 | `W_STATE_CHECKOUT_SKIPPED` | No se cambió de rama (árbol sucio o `checkout=false`) | `claim` |
@@ -983,6 +985,7 @@ En Claude Code, las herramientas se llaman `mcp__aucove__<tool>` y las reglas se
 | `auth` | `E_AUTH_TOKEN_INVALID` |
 | `permission` | `E_AUTH_INSUFFICIENT_SCOPE` |
 | `login_changed` | `E_AUTH_LOGIN_CHANGED` |
+| `email_unverified` | `E_AUTH_EMAIL_UNVERIFIED` |
 | `not_found` | `E_FORGE_NOT_FOUND` |
 | `ref_exists` | en `claim`, según §9.12 (paso `create_ref`); en las demás, `E_FORGE_CONFLICT` |
 | `ref_conflict` | `E_FORGE_CONFLICT` |
@@ -995,6 +998,8 @@ En Claude Code, las herramientas se llaman `mcp__aucove__<tool>` y las reglas se
 | `timeout` | `E_NET_TIMEOUT` |
 | `unreachable` | `E_NET_OFFLINE` |
 | `tls` | `E_NET_TLS` |
+
+`details` lleva el `kind` y, si la falla viene de una respuesta HTTP, `status`. En `E_FORGE_UNEXPECTED`, que comparten dos `kind`, `details.reason` dice cuál fue. Con `permission`, `email_unverified`, `no_commits` y `validation`, `details.message` DEBE llevar lo que respondió la forja (08-forja REQ-FORGE-75), porque sin ese texto un 403 o un 422 no dice qué corregir. Va como `marked_text` con `trust: "untrusted"` y `source: "forge"` (REQ-OPS-37), recortado a 500 caracteres y sin tokens (10-seguridad REQ-SEC-31).
 
 Los códigos de las reglas de 09-ci, 03-esquemas, 10-seguridad y 11-trazabilidad son códigos de hallazgo (`data.results[].findings[].code`, 00-marco §5.11), no de operación: si hay hallazgos de severidad `error`, la operación termina con `E_VALIDATION_FAILED` (o con `E_CONFIG_INVALID` y `details.code`, en los casos que prevé 00-marco §5.11).
 
@@ -1023,6 +1028,7 @@ Los códigos de las reglas de 09-ci, 03-esquemas, 10-seguridad y 11-trazabilidad
 | `origin`, `signatures[]` | claves de `data_evidence_verify` | Origen de cada registro y carpetas de firma (§9.26). |
 | `data_evidence_sign` | definición de `result.schema.json` | §9.27. |
 | `E_CONFIG_TOOL_MISSING`, `E_CONFIG_EVIDENCE_KEY` | códigos de error | §9.27, §12.1. |
+| `E_AUTH_EMAIL_UNVERIFIED`, `W_AUTH_EMAIL_UNVERIFIED` | código de error y de aviso | La cuenta no tiene un correo verificado (REQ-OPS-25, §12). |
 | REQ-OPS-70 | requisito | `evidence sign` no lee la llave privada ni escribe en el proyecto (§9.27). |
 | `E_VALIDATION_EVIDENCE_FAILED` | código de error | Alguna prueba, apertura o actor no verifica (§9.26, §12.1). |
 | `W_CONFIG_TOOL_MISSING`, `W_VALIDATION_EVIDENCE_WEAK` | códigos de aviso | Falta el extra `evidence`; verificación con menos confianza (§9.26, §12.2). |

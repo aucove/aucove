@@ -21,6 +21,7 @@ import pytest
 
 from aucove.forge.base import (
     Comment,
+    EmailUnverifiedError,
     ForgeAuthError,
     ForgeError,
     ForgeNotFound,
@@ -204,6 +205,7 @@ MATRIX: dict[str, tuple[type[BaseException] | None, bool, dict[str, Outcome]]] =
     "http_5xx": (ForgeUnavailable, False, {}),
     # 502 con el cambio ya hecho (REQ-MVP-27: fallas después de cada escritura).
     "http_5xx_after": (ForgeUnavailable, True, _RECOVERED),
+    "email_unverified": (EmailUnverifiedError, False, {}),  # REQ-FORGE-75
     "rate_limit_primary": (RateLimited, False, {}),
     "rate_limit_secondary": (RateLimited, False, {}),
     "unreachable": (NetworkUnreachable, False, {}),

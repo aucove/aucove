@@ -4,6 +4,14 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
+## [Unreleased]
+
+### Fixed
+
+- aucove now says when GitHub rejects a change because your account has no verified email address. `submit` answered "Ask the lead for write access to the repository", `task propose`, "The forge gave an unexpected response", and a rejected push, that git did not have your GitHub session, although the token, the permissions and the session were fine. They now fail with the new code `E_AUTH_EMAIL_UNVERIFIED`, whose hint links to the page where you verify it, and `claim` warns with `W_AUTH_EMAIL_UNVERIFIED` before you start working (08-forja REQ-FORGE-75). Step 1 of the initial setup checks it, and "When something happens" has an entry about it.
+- When GitHub rejects a request with a 403 or a 422, `details.message` now carries what it answered, with the detail of `errors[]`: a 422 usually says only "Validation Failed" and gives the reason in that list (05-operaciones §12.3). It is marked as untrusted text. `E_FORGE_UNEXPECTED` also carries `details.reason`, which the specification already asked for.
+- `E_FORGE_RATE_LIMITED` now carries `details.retry_after_s`, the seconds to wait (05-operaciones REQ-OPS-19). Its hint already pointed to it, but nothing filled it in.
+
 ## [0.1.0rc10] - 2026-12-23
 
 Tenth preliminary release of `0.1.0`. A squash commit no longer loses its trailers when GitHub wraps the description of the PR (#47), `doctor` detects that Codex does not pass the GitHub token to aucove (#52), and `status` and `review list` mark the overdue reviews (#48). The lock of the release brings `cryptography` 51.0.1, `httpx2` 2.18.1 and `pyyaml` 6.0.5.

@@ -35,6 +35,7 @@ ERROR_TABLE: list[tuple[str, str, bool]] = [
     ("ForgeAuthError", "auth", False),
     ("ForgePermissionError", "permission", False),
     ("LoginChangedError", "login_changed", False),
+    ("EmailUnverifiedError", "email_unverified", False),
     ("ForgeNotFound", "not_found", False),
     ("RefAlreadyExists", "ref_exists", False),
     ("RefConflict", "ref_conflict", False),
@@ -52,7 +53,7 @@ ERROR_TABLE: list[tuple[str, str, bool]] = [
 
 # kinds que traduce 05-operaciones §12.3
 OPS_TABLE_KINDS = {
-    "no_token", "auth", "permission", "login_changed", "not_found", "ref_exists",
+    "no_token", "auth", "permission", "login_changed", "email_unverified", "not_found", "ref_exists",
     "ref_conflict", "merge_conflict", "pr_exists", "no_commits", "validation",
     "unsupported", "rate_limited", "unavailable", "timeout", "unreachable", "tls",
 }
@@ -134,6 +135,36 @@ def test_error_classes_follow_the_table() -> None:
     assert len({c.kind for c in fb.ERROR_CLASSES}) == len(fb.ERROR_CLASSES)
     with pytest.raises(TypeError):
         fb.RETRYABLE_BY_KIND["x"] = True  # type: ignore[index]
+
+
+@pytest.mark.parametrize("text", [
+    "At least one email address must be verified to do that.",  # el 403 de GitHub (REQ-FORGE-75)
+    "Validation Failed: Issue: User must have a verified email address",
+    "Please verify your e-mail first",
+    "Unverified email",
+])
+def test_asks_to_verify_email(text: str) -> None:
+    assert fb.asks_to_verify_email(text)
+
+
+@pytest.mark.parametrize("text", [
+    "",
+    "Resource not accessible by personal access token",
+    "Repository rule violations found: Commits must have verified signatures.",
+    "Commit author email must match a given pattern",
+    "Validation Failed: Issue.title: missing_field",
+])
+def test_other_rejections_do_not_ask_to_verify_the_email(text: str) -> None:
+    assert not fb.asks_to_verify_email(text)
+
+
+def test_only_what_github_says_counts_in_a_push() -> None:
+    """Un hook local que hable de verificar un correo no es GitHub."""
+    said = ("remote: You must verify your email address.\nremote: See https://github.com/settings/emails.\n"
+            "fatal: unable to access 'https://github.com/lab/x.git/': The requested URL returned error: 403\n")
+    assert fb.push_asks_to_verify_email(said)
+    assert not fb.push_asks_to_verify_email("pre-push: verify your email address\nerror: failed to push some refs\n")
+    assert not fb.push_asks_to_verify_email("remote: Permission to lab/x.git denied to ana.\n")
 
 
 def test_base_not_default_is_validation_error() -> None:

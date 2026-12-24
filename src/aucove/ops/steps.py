@@ -9,7 +9,8 @@ Cada operación declara sus pasos en el orden de 05 §9 y los ejecuta con ``Step
   ``failure_data`` (REQ-OPS-24): el paso que falló y el estado de cada uno. Un ``OpError``
   que ya trae ``data`` (p. ej. ``foreign_sections`` de P3) la conserva junto a esos campos.
 - ``reflect`` ejecuta un paso reflejo: si la forja falla, el paso queda ``failed``, la
-  operación sigue y termina con ``W_FORGE_REFLECTION_FAILED`` (REQ-OPS-25).
+  operación sigue y termina con ``W_FORGE_REFLECTION_FAILED`` (REQ-OPS-25). Si falló porque la
+  cuenta no tiene un correo verificado, también con ``W_AUTH_EMAIL_UNVERIFIED``: repetir no basta.
 - Antes de cada paso, ``checkpoint`` aplica el plazo de 60 s de la CLI y de MCP
   (REQ-OPS-22) y la cancelación de MCP (REQ-OPS-55): se detiene en el borde, nunca a media
   escritura, con ``E_NET_TIMEOUT`` y ``failure_data``.
@@ -25,7 +26,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 
 from ..forge.base import ForgeError
 from ..i18n import Translator
-from .registry import forge_error_code
+from .registry import forge_op_error
 from .result import OpError, Result, WarningObj, make_warning, ok
 
 if TYPE_CHECKING:
@@ -56,6 +57,7 @@ class Steps:
         self._status: dict[str, StepStatus] = dict.fromkeys(ids, "pending")
         self._detail: dict[str, str | None] = {}
         self.failed_reflections: list[str] = []
+        self._email_unverified = False
         self.plan: list[dict[str, str]] = []
         self.context: dict[str, object] = {}  # campos de failure_data que la operación ya conoce
         interactive = ctx.inv.surface in _INTERACTIVE
@@ -129,8 +131,7 @@ class Steps:
         except OpError as exc:
             raise self._wrap(step, exc) from exc
         except ForgeError as exc:
-            code, details = forge_error_code(exc)
-            raise self.failure(step, code, details=details) from exc
+            raise self._wrap(step, forge_op_error(exc, self.ctx)) from exc
         self._set(step, "done", detail)
         return value
 
@@ -139,9 +140,10 @@ class Steps:
         self.checkpoint(step)
         try:
             value = fn()
-        except ForgeError:
+        except ForgeError as exc:
             self._set(step, "failed")
             self.failed_reflections.append(step)
+            self._email_unverified = self._email_unverified or exc.kind == "email_unverified"
             return None
         self._set(step, "done")
         return value
@@ -151,8 +153,9 @@ class Steps:
         self.plan.append({"kind": kind, "target": target, "summary": summary})
 
     def warnings(self, t: Translator) -> list[WarningObj]:
-        """``W_FORGE_REFLECTION_FAILED`` por cada reflejo fallido, con ``details.step``."""
-        return [make_warning("W_FORGE_REFLECTION_FAILED", t, details={"step": step}) for step in self.failed_reflections]
+        """``W_FORGE_REFLECTION_FAILED`` por cada reflejo fallido, con ``details.step``, y la causa si es el correo."""
+        out = [make_warning("W_FORGE_REFLECTION_FAILED", t, details={"step": step}) for step in self.failed_reflections]
+        return [make_warning("W_AUTH_EMAIL_UNVERIFIED", t), *out] if self._email_unverified else out
 
     def dry_result(self, warnings: Sequence[WarningObj] = ()) -> Result:
         """Resultado de ``--dry-run``: ``{"dry_run": true, "plan": [...]}``."""

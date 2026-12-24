@@ -74,6 +74,9 @@ __all__ = [
     "ForgeAuthError",
     "ForgePermissionError",
     "LoginChangedError",
+    "EmailUnverifiedError",
+    "asks_to_verify_email",
+    "push_asks_to_verify_email",
     "ForgeNotFound",
     "RefAlreadyExists",
     "RefConflict",
@@ -800,6 +803,34 @@ class LoginChangedError(_ClassifiedError):
     retryable = False
 
 
+class EmailUnverifiedError(_ClassifiedError):
+    """403 o 422 porque la cuenta no tiene un correo verificado (REQ-FORGE-75)."""
+
+    kind = "email_unverified"
+    retryable = False
+
+
+# El 403 de GitHub dice «At least one email address must be verified to do that.» Se aceptan otras
+# redacciones porque el 422 de crear un Issue no está documentado.
+_VERIFY_EMAIL_RE = re.compile(r"\be-?mail\b.{0,80}?verif|verif\w*\b.{0,80}?\be-?mail\b", re.IGNORECASE | re.DOTALL)
+
+
+def asks_to_verify_email(text: str) -> bool:
+    """¿El texto de un 403 o un 422 pide verificar el correo de la cuenta? (REQ-FORGE-75)
+
+    La respuesta no trae otro dato: el SDK oficial de GitHub para Ruby también mira el texto.
+    """
+    return _VERIFY_EMAIL_RE.search(text) is not None
+
+
+def push_asks_to_verify_email(stderr: str) -> bool:
+    """Lo mismo en el error de ``git push`` («You must verify your email address.»).
+
+    Solo cuentan las líneas ``remote:``, que son las de GitHub: las demás son de git o de un hook local.
+    """
+    return asks_to_verify_email("\n".join(ln for ln in stderr.splitlines() if ln.startswith("remote:")))
+
+
 class ForgeNotFound(_ClassifiedError):
     """404 donde el método no devuelve None."""
 
@@ -976,6 +1007,7 @@ ERROR_CLASSES: tuple[type[ForgeError], ...] = (
     ForgeAuthError,
     ForgePermissionError,
     LoginChangedError,
+    EmailUnverifiedError,
     ForgeNotFound,
     RefAlreadyExists,
     RefConflict,

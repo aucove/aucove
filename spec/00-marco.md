@@ -131,7 +131,7 @@ Cada nota resume una decisión de diseño: qué se decidió y por qué. Su ident
 
 **DC-02. Checks requeridos: `aucove/build` y `aucove/validate`.** La aprobación de `lead` o `deputy` la exige GitHub con `CODEOWNERS` (`* @lead @deputy`). No hay checks propios de alcance ni de aprobaciones.
 
-**DC-06. Excepciones de la forja.** Cambio de login → `E_AUTH_LOGIN_CHANGED`; conflicto de ref → `E_FORGE_CONFLICT`; sin commits entre ramas → `E_FORGE_UNEXPECTED`; falla de TLS → `E_NET_TLS`.
+**DC-06. Excepciones de la forja.** Cambio de login → `E_AUTH_LOGIN_CHANGED`; cuenta sin un correo verificado → `E_AUTH_EMAIL_UNVERIFIED`; conflicto de ref → `E_FORGE_CONFLICT`; sin commits entre ramas → `E_FORGE_UNEXPECTED`; falla de TLS → `E_NET_TLS`.
 
 **DC-07. Identidad en CI.** No existe `E_PERM_CI_ONLY`: `expire-claims` lo ejecutan el CI, `lead` o `deputy`. Los subcomandos `ci *` y `validate --mode pr|base` actúan con la identidad de quien los invoca, y `derive_state` ignora las etiquetas y los marcadores de actores no autorizados. La identidad de CI se reconoce por `GITHUB_ACTIONS`, `GITHUB_RUN_ID` y un token `ghs_`.
 

@@ -177,6 +177,15 @@ Most likely the organization has not approved it yet. The lead approves it in th
 </details>
 
 <details>
+<summary>aucove says that your GitHub account has no verified email address</summary>
+
+Without a verified email, GitHub lets you read the repo, but not open tasks or submissions or comment, and sometimes not push your branch either. It can happen even if it worked before, if your address is no longer verified. Go to [Settings → Emails](https://github.com/settings/emails), click **Resend verification email** under your address and open the link you receive. Then repeat what you were doing: your work and your token stay the same.
+
+If aucove only shows `Validation Failed` when you propose a task, check your email on that page too.
+
+</details>
+
+<details>
 <summary>The agent does not see the project context</summary>
 
 Run `aucove doctor` in the terminal before editing: it says what is missing (the installation, the token or the permissions) and how to fix it. Also check that you opened the agent inside the project folder.

@@ -177,6 +177,15 @@ Lo más probable es que la organización todavía no lo apruebe. El responsable 
 </details>
 
 <details>
+<summary>aucove dice que tu cuenta de GitHub no tiene un correo verificado</summary>
+
+Sin un correo verificado, GitHub te deja leer el repo, pero no abrir tareas ni entregas ni comentar, y a veces tampoco subir tu rama. Puede pasar aunque antes funcionara, si el correo dejó de estar verificado. Entra a [Settings → Emails](https://github.com/settings/emails), pulsa **Resend verification email** debajo de tu correo y abre el enlace que te llegue. Después repite lo que estabas haciendo: tu trabajo y tu token siguen igual.
+
+Si al proponer una tarea aucove solo muestra `Validation Failed`, revisa también tu correo en esa página.
+
+</details>
+
+<details>
 <summary>El agente no ve el contexto del proyecto</summary>
 
 Corre `aucove doctor` en la terminal antes de editar: dice qué falta (la instalación, el token o los permisos) y cómo arreglarlo. Revisa también que abriste el agente dentro de la carpeta del proyecto.

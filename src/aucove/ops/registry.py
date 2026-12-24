@@ -18,17 +18,20 @@ de forma opcional, ``render_text(result, t, *, fmt='text') -> str``.
 from __future__ import annotations
 
 import importlib
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import timezone
+from datetime import datetime, timezone
 from types import ModuleType
 from typing import TYPE_CHECKING, Literal, TextIO
 
 from .. import _meta
-from ..domain.errors import FORGE_KIND_CODES
+from ..domain.errors import code_for_forge_kind
+from ..domain.marked import SanitizeTally, marked
+from ..domain.text import hide_tokens
 from ..domain.trailers import DECLARABLE_USES
-from ..forge.base import BaseNotDefault, ForgeError
+from ..forge.base import BaseNotDefault, ForgeError, RateLimited
 from ..i18n import Translator, resolve_lang, translator
 from .result import OpError, Result, fail, internal, make_error, make_warning
 
@@ -831,18 +834,46 @@ def _safe_t(ctx: OpContext) -> Translator:
             return translator("en")
 
 
-def forge_error_code(exc: ForgeError) -> tuple[str, dict[str, object]]:
+# kinds cuyo código no dice qué pasó: ``details.message`` lleva lo que respondió la forja (05 §12.3).
+_FORGE_MESSAGE_KINDS = frozenset({"permission", "email_unverified", "no_commits", "validation"})
+_FORGE_MESSAGE_MAX = 500
+_RETRY_AFTER_MIN_S = 60  # REQ-OPS-19
+
+
+def forge_error_code(
+    exc: ForgeError, *, now: datetime | None = None, tally: SanitizeTally | None = None
+) -> tuple[str, dict[str, object]]:
     """Código de 05 §12.3 y ``details`` de un ``ForgeError`` que la operación no tradujo.
 
     ``BaseNotDefault`` va por su tipo (E_CONFIG_BASE_NOT_DEFAULT). ``ref_exists`` llega aquí
-    como E_FORGE_CONFLICT: en ``claim`` lo resuelve la propia operación (05 §9.12).
+    como E_FORGE_CONFLICT: en ``claim`` lo resuelve la propia operación (05 §9.12). ``now`` es el
+    reloj de ``retry_after_s`` (REQ-OPS-19) y ``tally`` cuenta lo que se saneó del mensaje.
     """
     if isinstance(exc, BaseNotDefault):
         return "E_CONFIG_BASE_NOT_DEFAULT", {"default_branch": exc.default_branch}
+    code = code_for_forge_kind(exc.kind, op="") or "E_FORGE_UNEXPECTED"
     details: dict[str, object] = {"kind": exc.kind}
     if exc.http_status is not None:
         details["status"] = exc.http_status
-    return FORGE_KIND_CODES.get(exc.kind) or "E_FORGE_UNEXPECTED", details
+    if code == "E_FORGE_UNEXPECTED":  # varios kinds comparten este código
+        details["reason"] = exc.kind
+    if isinstance(exc, RateLimited):
+        wait = (exc.reset_at - (now or datetime.now(timezone.utc))).total_seconds()
+        details["retry_after_s"] = max(_RETRY_AFTER_MIN_S, math.ceil(wait))
+    if exc.kind in _FORGE_MESSAGE_KINDS and exc.message:
+        said = hide_tokens(exc.message)
+        details["message"] = marked("untrusted", "forge", said, limit=_FORGE_MESSAGE_MAX, tally=tally)
+    return code, details
+
+
+def forge_op_error(exc: ForgeError, ctx: OpContext) -> OpError:
+    """``OpError`` de un ``ForgeError`` que la operación no tradujo (REQ-OPS-63), con el aviso de
+    REQ-OPS-38 si hubo que sanear lo que respondió la forja."""
+    tally = SanitizeTally()
+    code, details = forge_error_code(exc, now=ctx.inv.now(), tally=tally)
+    found = tally.details()
+    warnings = [make_warning("W_VALIDATION_UNTRUSTED_SANITIZED", _safe_t(ctx), details=found)] if found else []
+    return OpError(code, details=details, warnings=warnings)
 
 
 def _dispatch(spec: OpSpec, ctx: OpContext, kwargs: Mapping[str, object]) -> Result:
@@ -859,16 +890,11 @@ def _dispatch(spec: OpSpec, ctx: OpContext, kwargs: Mapping[str, object]) -> Res
         if not isinstance(result, Result) or result.op != spec.id:
             raise TypeError("la operación no devolvió un Result propio")
         return result
-    except OpError as exc:
-        try:
-            err = make_error(exc.code, _safe_t(ctx), details=exc.details, **exc.fmt)
-            return fail(spec.id, err, data=exc.data, warnings=exc.warnings)
-        except Exception as inner:
-            return internal(spec.id, inner, _safe_t(ctx))
-    except ForgeError as exc:  # REQ-OPS-63: lo que la operación no tradujo, por su kind
-        try:
-            code, details = forge_error_code(exc)
-            return fail(spec.id, make_error(code, _safe_t(ctx), details=details))
+    except (OpError, ForgeError) as exc:
+        try:  # REQ-OPS-63: lo que la operación no tradujo, por su kind
+            known = exc if isinstance(exc, OpError) else forge_op_error(exc, ctx)
+            err = make_error(known.code, _safe_t(ctx), details=known.details, **known.fmt)
+            return fail(spec.id, err, data=known.data, warnings=known.warnings)
         except Exception as inner:
             return internal(spec.id, inner, _safe_t(ctx))
     except KeyboardInterrupt:

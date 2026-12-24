@@ -104,6 +104,7 @@ from .base import (
     Comment,
     CommitInfo,
     Comparison,
+    EmailUnverifiedError,
     EnvironmentInfo,
     FileChange,
     FileContent,
@@ -138,6 +139,7 @@ from .base import (
     SecretScope,
     WorkflowPermissions,
     WorkflowRun,
+    asks_to_verify_email,
     rules_summary,
     token_sources,
 )
@@ -192,6 +194,7 @@ FaultKind = Literal[
     "http_422",
     "http_5xx",
     "http_5xx_after",
+    "email_unverified",
     "rate_limit_primary",
     "rate_limit_secondary",
     "unreachable",
@@ -208,6 +211,7 @@ FAULT_KINDS: tuple[str, ...] = (
     "http_422",
     "http_5xx",
     "http_5xx_after",
+    "email_unverified",
     "rate_limit_primary",
     "rate_limit_secondary",
     "unreachable",
@@ -1383,6 +1387,8 @@ class _Request:
             "http_409": (409, "Conflict"),
             "http_422": (422, "Validation Failed"),
             "http_5xx": (502, "Bad Gateway"),
+            # El texto que da GitHub al abrir un PR (medido el 23/12/2026).
+            "email_unverified": (403, "At least one email address must be verified to do that."),
         }
         if kind in statuses:
             raise _HttpError(*statuses[kind])
@@ -1549,6 +1555,8 @@ class FakeForge:
     def _classify(self, method: str, e: _HttpError) -> ForgeError:
         if e.status == 401:
             return ForgeAuthError(e.message, http_status=401)
+        if e.status in (403, 422) and asks_to_verify_email(e.message):  # REQ-FORGE-75
+            return EmailUnverifiedError(e.message, http_status=e.status)
         if e.status == 403:
             perm = _PERMISSIONS.get(method) or _ADMIN_PERMISSIONS.get(method)
             hint = f"X-Accepted-GitHub-Permissions: {perm}" if perm else None

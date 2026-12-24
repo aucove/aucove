@@ -758,22 +758,13 @@ def _prepare_tree(ctx: OpContext, args: Args, holder: list[Translator]) -> Prepa
     )
 
 
-def _forge_error(exc: Exception) -> OpError:
-    from ..domain.errors import code_for_forge_kind
-    from ..forge.base import BaseNotDefault
-
-    if isinstance(exc, BaseNotDefault):
-        return OpError("E_CONFIG_BASE_NOT_DEFAULT", details={"default_branch": exc.default_branch})
-    kind = str(getattr(exc, "kind", "unexpected"))
-    return OpError(code_for_forge_kind(kind, OP) or "E_FORGE_UNEXPECTED", details={"kind": kind})
-
-
 def _prepare_pr(ctx: OpContext, args: Args, holder: list[Translator]) -> Prepared:
     """Modo ``pr``: autorización de ``--policy``; contenido de ``--tree`` en ``head_sha``."""
     from ..config.base import read_policy_dir
     from ..forge.base import ForgeError
     from ..vcs.git import UnknownRevision
     from ..vcs.tree import git_tree
+    from .registry import forge_op_error
 
     if args.policy is None:
         raise _input_error("policy", "required")
@@ -795,7 +786,7 @@ def _prepare_pr(ctx: OpContext, args: Args, holder: list[Translator]) -> Prepare
             raise OpError("E_FORGE_NOT_FOUND", details={"pr": args.pr})
         files = forge.list_pull_request_files(args.pr)
     except ForgeError as exc:
-        raise _forge_error(exc) from exc
+        raise forge_op_error(exc, ctx) from exc
     tree = base_tree = None
     base_sha = snap.sha
     tool_root: Path | None = None

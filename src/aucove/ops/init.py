@@ -87,7 +87,7 @@ from ..vcs.git import Git, GitError, GitUnavailable
 from ..vcs.tree import worktree
 from .context import ForgeTarget, env_flag, local_locks, resolve_project, testing, valid_repo
 from .doctor import github_repo
-from .gitwork import fetch_base, guard_remote, push_ref, remote_heads
+from .gitwork import fetch_base, guard_remote, push_error, push_ref, remote_heads
 from .init_files import (
     PROJECT,
     Change,
@@ -967,8 +967,7 @@ def _commit_push(git: Git, base: str, changes: Sequence[Change], lang: Translato
         return True
     if result.outcome == "offline":
         raise OpError("E_NET_OFFLINE")
-    reason = "non_fast_forward" if result.outcome == "non_ff" else (result.reason or "rejected")
-    raise OpError("E_FORGE_PUSH_REJECTED", details={"reason": reason, "ref": f"refs/heads/{base}"})
+    raise push_error(result, ref=f"refs/heads/{base}")
 
 
 def _rulesets(st: _Run, admin: ForgeAdmin, caps: Capabilities, plan: FilePlan, lead: str, bypass: bool,

@@ -26,13 +26,13 @@ def _enum(name: str) -> list[str]:
 
 def test_errors_equal_schema_enum() -> None:
     assert list(errors.ERRORS) == _enum("error_code")
-    assert len(errors.ERRORS) == 81  # E_CONFIG_TOOL_MISSING y E_CONFIG_EVIDENCE_KEY (D-72)
+    assert len(errors.ERRORS) == 82  # E_CONFIG_TOOL_MISSING y E_CONFIG_EVIDENCE_KEY (D-72); E_AUTH_EMAIL_UNVERIFIED
 
 
 def test_warnings_equal_schema_enum() -> None:
     assert errors.WARNINGS == frozenset(_enum("warning_code"))
     assert list(errors.WARNING_ORDER) == _enum("warning_code")
-    assert len(errors.WARNINGS) == 30
+    assert len(errors.WARNINGS) == 31
     assert "W_FORGE_ACTIONS_RESTRICTED" in errors.WARNINGS  # reservado por D-39
 
 
@@ -105,12 +105,13 @@ def test_exit_code_never_2() -> None:
             assert errors.exit_code(ok, code) != 2
 
 
-# 05 §12.3: las 16 filas (17 kinds; no_commits y validation comparten fila).
+# 05 §12.3: las 17 filas (18 kinds; no_commits y validation comparten fila).
 FORGE_TABLE = {
     "no_token": "E_AUTH_NOT_AUTHENTICATED",
     "auth": "E_AUTH_TOKEN_INVALID",
     "permission": "E_AUTH_INSUFFICIENT_SCOPE",
     "login_changed": "E_AUTH_LOGIN_CHANGED",
+    "email_unverified": "E_AUTH_EMAIL_UNVERIFIED",
     "not_found": "E_FORGE_NOT_FOUND",
     "ref_conflict": "E_FORGE_CONFLICT",
     "merge_conflict": "E_STATE_MERGE_CONFLICT",
@@ -141,7 +142,7 @@ def test_forge_kind_special_rows() -> None:
 
 def test_forge_table_covers_all_rows() -> None:
     assert set(errors.FORGE_KIND_CODES) == set(FORGE_TABLE) | {"pr_exists", "ref_exists"}
-    assert len(errors.FORGE_KIND_CODES) == 17
+    assert len(errors.FORGE_KIND_CODES) == 18
     for code in errors.FORGE_KIND_CODES.values():
         assert code is None or code in errors.ERRORS
 

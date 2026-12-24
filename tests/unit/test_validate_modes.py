@@ -26,7 +26,7 @@ from aucove.cli import main as cli_main
 from aucove.config.schemas import validate_result
 from aucove.domain.findings import Finding
 from aucove.forge.base import ChangedFile, RepoRef
-from aucove.forge.fake import FakeForge
+from aucove.forge.fake import Fault, FakeForge
 from aucove.ops import validate
 from aucove.ops.context import Invocation, OpContext
 from aucove.ops.registry import REGISTRY, invoke
@@ -381,6 +381,19 @@ def test_pr_mode_input_errors(git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
     result = run_validate(tmp_path, git_repo.env, forge=pr_forge(head), mode="pr", **kwargs)
     assert result.error is not None and result.error.code == "E_VALIDATION_INPUT"
     assert result.error.details["errors"][0]["param"] == param  # type: ignore[index]
+
+
+def test_pr_mode_says_what_the_forge_answered(git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch,
+                                              tmp_path: Path) -> None:
+    """05 §12.3: el modo pr traducía las fallas por su cuenta, sin el estado HTTP ni la respuesta."""
+    default_probe(monkeypatch)
+    _base, _pr, _mb, head, _tip = pr_scenario(git_repo, tmp_path)
+    forge = pr_forge(head)
+    forge.faults.add(Fault("get_pull_request", "http_403"))
+    result = run_validate(tmp_path, git_repo.env, forge=forge, mode="pr", pr=42, policy="base", tree="pr")
+    assert result.error is not None and result.error.code == "E_AUTH_INSUFFICIENT_SCOPE"
+    details = result.error.details or {}
+    assert details["status"] == 403 and "Resource not accessible" in details["message"]["text"]
 
 
 def test_pr_mode_unknown_pr_and_head_missing_in_tree(git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch,

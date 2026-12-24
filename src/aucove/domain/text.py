@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 The aucove Authors
 # SPDX-License-Identifier: Apache-2.0
-"""Texto puro del dominio: slugs ASCII, logins, ORCID y forma canónica.
+"""Texto puro del dominio: slugs ASCII, logins, ORCID, tokens y forma canónica.
 
 Solo stdlib y sin E/S (REQ-ARCH-18).
 
@@ -8,6 +8,7 @@ Solo stdlib y sin E/S (REQ-ARCH-18).
 - ``slugify``: 03-esquemas REQ-SCHEMA-13, transcripción literal.
 - ``same_login``: 08-forja §6.3 (REQ-FORGE-46); vive aquí para respetar las capas.
 - ``orcid_ok``: 03-esquemas §4.5 (REQ-SCHEMA-29), ISO/IEC 7064 MOD 11-2.
+- ``hide_tokens``: 10-seguridad REQ-SEC-31.
 - ``sha12_canonical``: forma canónica única de D-35 (m).
 """
 
@@ -17,6 +18,7 @@ import unicodedata
 
 __all__ = [
     "ascii_slug",
+    "hide_tokens",
     "orcid_ok",
     "same_login",
     "sha12_canonical",
@@ -42,6 +44,13 @@ _ASCII_MAP: dict[str, str] = {
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _ORCID_DIGITS = re.compile(r"[0-9]{15}[0-9X]")
 _BOM = b"\xef\xbb\xbf"
+# Prefijos de los tokens de GitHub (08-forja §5.2) y el de los de renovación (ghr_).
+_TOKEN = re.compile(r"(?<![A-Za-z0-9])(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+")
+
+
+def hide_tokens(text: str) -> str:
+    """``text`` con ``***`` en lugar de cada token de GitHub (REQ-SEC-31)."""
+    return _TOKEN.sub("***", text)
 
 
 def ascii_slug(s: str, max_len: int = 48) -> str:
