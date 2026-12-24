@@ -4,7 +4,9 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
-## [Unreleased]
+## [0.1.0rc11] - 2026-12-24
+
+Eleventh preliminary release of `0.1.0`. Anyone on the team can correct another person's part, with the approval of its owner (#51); a project created with an earlier version needs a few steps from the lead to allow it (see Changed). aucove says when GitHub rejects a change because your account has no verified email address, and a second PR from the same branch no longer turns `aucove/validate` green or passes for the PR of the task. The lock of the release does not change.
 
 ### Added
 
