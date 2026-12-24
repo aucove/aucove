@@ -172,9 +172,9 @@ def test_a_cache_from_an_earlier_version(world: World) -> None:
 
 @pytest.mark.parametrize(("lang", "pr", "home", "line", "ask"), [
     ("es", "revisión pending, atrasada)", "[en revision, atrasada]", "hace 150.0 h, atrasado",
-     "  Pide la revisión al suplente, @bruno."),
+     "  Pide la revisión a @bruno."),
     ("en", "review pending, overdue)", "[in review, overdue]", "150.0 h ago, overdue",
-     "  Ask the deputy, @bruno, for the review."),
+     "  Ask @bruno for the review."),
 ])
 def test_the_text_views_say_it(world: World, lang: str, pr: str, home: str, line: str, ask: str) -> None:
     t, late = translator(lang), OPENED + 150 * HOUR

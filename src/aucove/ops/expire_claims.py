@@ -19,7 +19,12 @@ las lecturas de 04 §1.1 (``collect_task`` con ``Prefetch``). Por tarea, en el o
 3. ``expire`` (canónico): superado ``limits.claim_expiry_days``, agrega ``state:expired`` y
    actualiza el comentario (``phase: expired``), con mención al dueño y al ``lead``. No borra la
    ref ni cambia asignados (REQ-TASK-35).
-4. ``unexpire`` (reflejo): una tarea ``expired`` con actividad posterior a la etiqueta la pierde.
+4. ``unexpire`` (reflejo): una tarea ``expired`` con actividad posterior a la etiqueta la pierde,
+   salvo que otra persona trabaje ya en una de sus partes (REQ-TASK-85).
+
+Una corrección (00-marco D-74) aparta la parte de otra persona, así que vence a los
+``limits.correction_expiry_days``, avisa a la mitad de ese plazo y, al vencer, menciona a los dueños
+de esas partes en lugar del ``lead`` (REQ-TASK-87).
 
 ``last_activity_at`` es el máximo de la fecha del commit de reclamo, la del comentario de
 reclamo del dueño (renovación), el último push (API de actividad) y, en ``changes_requested``,
@@ -34,16 +39,29 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from .. import _meta
 from ..domain.markers import replace_marker
-from ..domain.tasks import Derived, Marker, TaskSnapshot, blocked_ok, derive_state, expiry_markers, review_outcome
+from ..domain.taskbody import analyze_task_body
+from ..domain.tasks import (
+    Derived,
+    Marker,
+    TaskSnapshot,
+    blocked_ok,
+    busy_section,
+    derive_state,
+    expiry_markers,
+    foreign_sections,
+    review_outcome,
+)
 from ..domain.text import same_login
 from ..forge.base import ForgeError
 from ..i18n import LANGS, translator
+from .board import Expiry, owner_and_sections
 from .context import env_flag
 from .fit import fit
 from .registry import forge_op_error
@@ -54,7 +72,7 @@ from .snapshot import (
     TASK_LABEL,
     Prefetch,
     TaskEvidence,
-    authz_from_roles,
+    authz_from_base,
     collect_task,
     parse_markers,
     task_branch,
@@ -204,11 +222,22 @@ def _own_comment(comments: Sequence[Comment], me: str) -> Comment | None:
     return min(mine, key=lambda c: c.created_at) if mine else None
 
 
+@dataclass(frozen=True)
+class _Row:
+    """Una tarea reclamada, como la lee ``busy_section``."""
+
+    number: int
+    state: str
+    owner: str | None
+    sections: tuple[str, ...]
+
+
 class _Run:
     """Estado de una ejecución: la forja, el reloj, los textos y lo que se informa."""
 
     def __init__(self, ctx: OpContext, forge: ForgeAdapter, snap: BaseSnapshot, me: str, now: datetime,
-                 run_id: int | None, lang: Translator, t: Translator) -> None:
+                 run_id: int | None, lang: Translator, t: Translator,
+                 rivals: Callable[[int, Sequence[str]], list[_Row]]) -> None:
         self.ctx = ctx
         self.forge = forge
         self.snap = snap
@@ -221,11 +250,12 @@ class _Run:
         self.dry = ctx.inv.dry_run
         self.plan = Steps(ctx, OP, STEPS, deadline_s=None)
         self.warnings: list[WarningObj] = []
-        limits = snap.project.limits
-        self.threshold = int(limits["claim_expiry_days"])  # type: ignore[call-overload]
-        self.window = self.threshold - int(limits["expiry_warning_days"])  # type: ignore[call-overload]
-        self.data: dict[str, Any] = {"evaluated": 0, "threshold_days": self.threshold, "warned": [], "expired": [],
+        self.rivals = rivals  # las demás tareas reclamadas que declaran una de esas partes
+        self.expiry = Expiry.of(snap.project)
+        self.data: dict[str, Any] = {"evaluated": 0, "threshold_days": self.expiry.claim, "warned": [], "expired": [],
                                      "unexpired": [], "repaired": [], "skipped": []}
+        if snap.corrections:
+            self.data["correction_threshold_days"] = self.expiry.correction
 
     def login(self, login: str) -> str:
         """``login`` con la grafía de ``people`` (REQ-SCHEMA-12)."""
@@ -242,7 +272,8 @@ class _Run:
             self.warnings.append(make_warning("W_FORGE_REFLECTION_FAILED", self.t, details={"step": step, "task": n}))
         return done
 
-    def comment(self, ev: TaskEvidence, phase: str, idle: int, last: datetime, mentions: Sequence[str]) -> Comment:
+    def comment(self, ev: TaskEvidence, phase: str, idle: int, last: datetime, mentions: Sequence[str], *,
+                correction: bool) -> Comment:
         """Crea o actualiza el comentario propio con el marcador ``expiry`` (REQ-TASK-35)."""
         n = ev.issue.number
         s = ev.snapshot
@@ -250,8 +281,9 @@ class _Run:
                 "head_sha": s.ref.head_sha if s.ref is not None else None, "run_id": self.run_id}
         key = "activity" if idle == 0 else phase
         who = " ".join(dict.fromkeys(mentions))
-        text = self.lang(f"tasks.expiry.{key}", task=n, idle=idle, days=self.threshold, mentions=who,
-                         left=max(self.threshold - idle, 0), name=_meta.NAME)
+        days = self.expiry.days(correction)
+        text = self.lang(f"tasks.expiry.{'correction_' if correction and idle else ''}{key}", task=n, idle=idle,
+                         days=days, mentions=who, left=max(days - idle, 0), name=_meta.NAME)
         body = replace_marker(text, "expiry", data)
         own = _own_comment(ev.comments, self.me)
         if own is not None:
@@ -308,9 +340,15 @@ def _task(run: _Run, ev: TaskEvidence) -> None:
     idle_s = (run.now - last).total_seconds() / 86400
     idle = max(int(idle_s), 0)
     entry = {"task": n, "claimed_by": run.login(owner), "last_activity": _iso(last)}
+    parts = owner_and_sections(s, d)[1]
+    foreign = foreign_sections(s.authz, owner, parts)
+    correction = bool(foreign)
     if d.state == "expired":
         labeled = _labeled_at(s, EXPIRED)
         if labeled is not None and last > labeled:  # hubo actividad fuera del núcleo
+            if busy_section(s.authz, n, owner, parts, run.rivals(n, parts)) is not None:  # REQ-TASK-85
+                run.data["skipped"].append({"task": n, "reason": "section_busy"})
+                return
             if run.dry:
                 run.plan.effect("forge_update", f"issue#{n}", run.lang("tasks.effect.unexpire", task=n))
                 return
@@ -318,28 +356,29 @@ def _task(run: _Run, ev: TaskEvidence) -> None:
             if done is not None:
                 run.data["unexpired"].append(entry)
                 if record:
-                    run.reflect(steps, "warn", n, lambda: run.comment(ev, _phase(s), 0, last, ()))
+                    run.reflect(steps, "warn", n, lambda: run.comment(ev, _phase(s), 0, last, (), correction=correction))
         return
-    if idle_s >= run.threshold:
+    if idle_s >= run.expiry.days(correction):
         if run.dry:
             run.plan.effect("forge_update", f"issue#{n}", run.lang("tasks.effect.expire", task=n))
             return
 
         def expire() -> None:
+            others = [s.authz.section_owner[x] for x in foreign] or [run.snap.roles.lead]
             run.write(lambda: run.forge.add_labels(n, [EXPIRED]))
-            run.comment(ev, "expired", idle, last, (run.mention(owner), run.mention(run.snap.roles.lead)))
+            run.comment(ev, "expired", idle, last, [run.mention(x) for x in (owner, *others)], correction=correction)
 
         steps.run("expire", expire)
         run.data["expired"].append(entry)
-    elif idle_s >= run.window and not _warned_since(s, last):
+    elif idle_s >= run.expiry.days(correction) - run.expiry.notice(correction) and not _warned_since(s, last):
         if run.dry:
             run.plan.effect("forge_update", f"issue#{n}", run.lang("tasks.effect.warn", task=n))
             return
-        if run.reflect(steps, "warn", n, lambda: run.comment(ev, "warning", max(idle, 1), last,
-                                                           (run.mention(owner),))) is not None:
+        if run.reflect(steps, "warn", n, lambda: run.comment(ev, "warning", max(idle, 1), last, (run.mention(owner),),
+                                                           correction=correction)) is not None:
             run.data["warned"].append(entry)
     elif record and not run.dry:  # sin API de actividad: la cabeza nueva queda en el marcador
-        run.reflect(steps, "warn", n, lambda: run.comment(ev, _phase(s), 0, last, ()))
+        run.reflect(steps, "warn", n, lambda: run.comment(ev, _phase(s), 0, last, (), correction=correction))
 
 
 def _phase(s: TaskSnapshot) -> str:
@@ -375,13 +414,36 @@ def run(ctx: OpContext, *, policy: object = None, now: object = None) -> Result:
     for pr in forge.list_pull_requests(state="all"):
         pulls.setdefault(pr.head_branch, []).append(pr)
     lang = translator(cfg.language) if cfg.language in LANGS else t
-    state = _Run(ctx, forge, snap, me, current, run_id, lang, t)
-    authz = authz_from_roles(roles, ci_actors=CI_ACTORS)
+    authz = authz_from_base(snap, ci_actors=CI_ACTORS)
+    by_number = {i.number: i for i in issues}
+    read: dict[int, TaskEvidence | None] = {}
+
+    def evidence(number: int) -> TaskEvidence | None:
+        """Las lecturas de 04 §1.1 de una tarea, una sola vez por ejecución."""
+        if number not in read:
+            branch = task_branch(number)
+            pre = Prefetch(issue=by_number[number], ref=refs.get(branch), pulls=tuple(pulls.get(branch, ())), reviews={})
+            read[number] = collect_task(forge, number, authz, base_branch=cfg.base_branch, prefetch=pre)
+        return read[number]
+
+    def rivals(number: int, parts: Sequence[str]) -> list[_Row]:
+        """Las demás tareas con ref que declaran una de ``parts``, como las lee ``busy_section``."""
+        out: list[_Row] = []
+        for other, issue in sorted(by_number.items()):
+            if other == number or task_branch(other) not in refs:
+                continue
+            if not set(parts) & set(analyze_task_body(issue.body).sections):
+                continue
+            found = evidence(other)
+            if found is not None:
+                derived = derive_state(found.snapshot)
+                out.append(_Row(other, derived.state, *owner_and_sections(found.snapshot, derived)))
+        return out
+
+    state = _Run(ctx, forge, snap, me, current, run_id, lang, t, rivals)
     for issue in sorted(issues, key=lambda i: i.number):
-        branch = task_branch(issue.number)
-        pre = Prefetch(issue=issue, ref=refs.get(branch), pulls=tuple(pulls.get(branch, ())), reviews={})
         try:
-            ev = collect_task(forge, issue.number, authz, base_branch=cfg.base_branch, prefetch=pre)
+            ev = evidence(issue.number)
             if ev is not None:
                 _task(state, ev)
         except ForgeError as exc:  # una lectura: la ejecución siguiente retoma (REQ-TASK-36)

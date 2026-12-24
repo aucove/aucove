@@ -58,7 +58,7 @@ from .. import _meta
 from ..domain.tasks import derive_state, live_claims
 from ..domain.text import same_login
 from .result import OpError, Result, WarningObj, fail, make_error, make_warning, ok
-from .snapshot import TASK_LABEL, Prefetch, authz_from_roles, claim_subject, collect_task, task_branch
+from .snapshot import TASK_LABEL, Prefetch, authz_from_base, claim_subject, collect_task, task_branch
 
 if TYPE_CHECKING:
     from ..config.base import BaseSnapshot
@@ -295,7 +295,7 @@ def _task(forge: ForgeAdapter, snap: BaseSnapshot, repo: str, profile: str, issu
         revs = sorted(reviews.get(chosen.number, ()), key=lambda r: (_utc(r.submitted_at or _EPOCH), r.id))
         first = next((r for r in revs if r.state in _REVIEW_EVENTS and r.submitted_at is not None
                       and not same_login(r.author, chosen.author)), None)
-        merge = approval_at_merge(snap, chosen, forge.list_pull_request_files(chosen.number), revs)
+        merge = approval_at_merge(snap, chosen, forge.list_pull_request_files(chosen.number), revs, parts=False)
         row.update({
             "pr": chosen.number,
             "pr_created_at": chosen.created_at,
@@ -352,7 +352,7 @@ def collect(forge: ForgeAdapter, git: Git, snap: BaseSnapshot) -> Export:
     """Lee la forja y la historia de la base y arma las filas de ``tasks`` y ``events``."""
     caps = forge.capabilities()
     repo = f"{caps.repo.owner}/{caps.repo.name}"
-    authz = authz_from_roles(snap.roles)
+    authz = authz_from_base(snap)
     base = snap.project.base_branch
     refs = {r.branch: r for r in forge.list_refs("task/")}
     by_branch: dict[str, list[PullRequest]] = {}

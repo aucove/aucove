@@ -79,13 +79,17 @@ def test_who_may_decide(world: World) -> None:
     assert world.forge.calls.writes() == []
 
 
-def test_the_owner_of_a_touched_part_only_requests_changes(tmp_path: Path) -> None:
+def test_the_owner_of_a_touched_part_decides_too(tmp_path: Path) -> None:
+    """REQ-PERM-62: aprueba o pide cambios sobre su parte; quien no es dueño de lo que toca el PR, no."""
     roles = roles_fixture("basic").replace('title: "Introduction"\n    owner: ana', 'title: "Introduction"\n    owner: dario')
     w = new_world(tmp_path, extra_files={"roles.yaml": roles})
     _pr(w, files=("sections/introduction/i.tex",))
-    approve = human(w, "review.approve", login="dario", pr=40)
-    assert approve.error is not None and approve.error.code == "E_PERM_NOT_REVIEWER"
     assert valid(human(w, "review.request-changes", login="dario", pr=40, body="Revisa la entrada.")).ok
+    approve = valid(human(w, "review.approve", login="dario", pr=40))
+    assert approve.ok and approve.data["role_in_review"] == "owner"  # type: ignore[index]
+    _pr(w, number=41, task=6)  # methods, de la autora
+    other = human(w, "review.approve", login="dario", pr=41)
+    assert other.error is not None and other.error.code == "E_PERM_NOT_REVIEWER"
 
 
 def test_the_editor_approves_latex_prs(tmp_path: Path) -> None:

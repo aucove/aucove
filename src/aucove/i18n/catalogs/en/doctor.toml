@@ -211,6 +211,8 @@ skip = "They cannot be regenerated without a valid `roles.yaml` and `project.yam
 ok = "There are no files under `.claude/skills/` or `.agents/skills/`: this version does not generate skills."
 fail = "Files under `.claude/skills/` or `.agents/skills/` that this version does not generate: {n}."
 fix = "Remove them from the repository: this version of the core does not generate skills."
+warn_owner_review = "The `owner-review.yml` workflow is missing: without it, nobody can correct another person's part."
+fix_owner_review = "In a task of yours, run `{name} init --regenerate`, which adds it, and submit it. Once it is merged, run `{name} init`, so that GitHub requires the owner's approval."
 skip = "The working tree could not be read."
 
 [doctor.cache]

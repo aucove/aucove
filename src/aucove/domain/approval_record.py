@@ -86,6 +86,7 @@ class RolesAtBase:
     roles: Mapping[str, str]  # login en minúsculas -> lead, deputy o researcher
     policy: ApprovalPolicy  # la matriz de 06 §3.2 con esa política
     touches: bool  # el PR toca LaTeX (R2, el editor del artículo)
+    owners: tuple[str, ...] = ()  # dueños de las partes ajenas que toca el PR (R3; 00-marco D-74)
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ def derive_approval_record(pr: PullFacts, reviews: Sequence[ReviewFacts], *, rol
     for r in sorted(reviews, key=lambda r: (r.submitted_at or _EPOCH, r.id)):
         if r.state in EFFECTIVE:
             last[_login(r).casefold()] = r
-    allowed = {x.casefold() for x in qualifying_approvers(pr.author, roles.touches, roles.policy)}
+    allowed = {x.casefold() for x in qualifying_approvers(pr.author, roles.touches, roles.policy, roles.owners)}
     ok = [r for login, r in last.items() if r.state == "APPROVED" and login in allowed]
     status: str
     if pr.merged_at is None:

@@ -127,8 +127,8 @@ message = "La tarea no declara partes."
 hint = "Pide que se agreguen partes al Issue de la tarea."
 
 [error.E_CLAIM_SECTION_BUSY]
-message = "Otra tarea activa declara la misma parte y `exclusive_sections` está activo."
-hint = "Espera a que esa tarea se entregue o coordina con su dueño."
+message = "Ya hay alguien trabajando en esa parte."
+hint = "Espera a que esa tarea se integre o habla con quien la tiene; si la parte es tuya, puedes liberar esa tarea con `aucove release <n>`."
 
 [error.E_CLAIM_RESERVED]
 message = "La tarea tiene un traspaso vigente a otra persona."
@@ -144,7 +144,7 @@ hint = "Esta operación la hace otro rol."
 
 [error.E_PERM_SECTION_NOT_OWNED]
 message = "La parte es de otra persona."
-hint = "Coordina con el dueño o propón una tarea suya."
+hint = "Coordina con el dueño o propón una tarea suya. Para corregirla tú, el proyecto necesita el workflow `owner-review.yml`, que agrega el responsable."
 
 [error.E_PERM_OUTSIDE_TASK]
 message = "La ruta no está entre las que declara la tarea."
@@ -359,7 +359,8 @@ W_STATE_OUT_OF_SCOPE_DROPPED = "Una resolución `auto_base` descartó cambios fu
 W_STATE_MAIN_BROKEN = "Hay un Issue `main-broken` abierto: la rama base está rota."
 W_CLAIM_EXPIRING = "El reclamo vence en menos de 24 h."
 W_CLAIM_LIMIT_EXCEEDED = "Una carrera entre operaciones tuyas superó en uno el límite de reclamos."
-W_CLAIM_SECTION_SHARED = "Otra tarea activa del mismo dueño declara la misma parte."
+W_CLAIM_SECTION_SHARED = "Otra tarea activa tuya declara la misma parte."
+W_CLAIM_NOT_RENEWED = "El trabajo se guardó, pero el reclamo vencido no se renovó: otra persona trabaja ahora en la misma parte."
 W_VALIDATION_UNTRUSTED_SANITIZED = "Se limpió texto marcado como no confiable."
 W_VALIDATION_CI_FAILING = "El CI del PR no está en verde."
 W_VALIDATION_UNCITED_OVERLAP = "La evaluación no cita ningún objeto válido; el veredicto efectivo pasa a `none`."

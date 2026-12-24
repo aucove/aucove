@@ -10,7 +10,7 @@ none = "no role"
 [review.list]
 line = "PR #{pr} [{role}] CI {ci} · {age} h ago · @{author} · {title}"
 line_late = "PR #{pr} [{role}] CI {ci} · {age} h ago, overdue · @{author} · {title}"
-ask = "Ask the deputy, {login}, for the review."
+ask = "Ask {login} for the review."
 none = "No pull requests are waiting for your review."
 more = "There are more pull requests: repeat with `--cursor {cursor}`."
 
@@ -35,6 +35,7 @@ request_changes = "You are about to request changes on pull request #{pr} “{ti
 files = "Changed files: {n}."
 ci_failing = "Attention: the CI of this head is red."
 merge_on_web = "The core does not merge: afterwards, merge on the web ({url})."
+as_owner = "You approve the change in your part: {parts}. The lead or the deputy also has to approve it, and they merge it."
 
 [review.effect]
 approve = "Approve pull request #{pr} on head {sha}."
@@ -42,5 +43,6 @@ request_changes = "Request changes on pull request #{pr} on head {sha}."
 
 [review.done]
 approve = "You approved pull request #{pr} on {sha}. To merge it, use the web: {url}"
+approve_owner = "You approved pull request #{pr} on {sha}, for your part. The lead merges it once they approve it too."
 request_changes = "You requested changes on pull request #{pr} on {sha}."
 exists = "You had already left that review on pull request #{pr} on {sha}: no new one was created."

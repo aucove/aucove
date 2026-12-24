@@ -1291,7 +1291,6 @@ def test_required_paths_filtered_by_format() -> None:
     assert not any(p.startswith(("tex/", "bib/")) or p == ".latexmkrc" for p in none.fixed)
     assert set(latex.fixed) - set(none.fixed) == {
         ".latexmkrc", "bib/references.bib", "tex/guide.md", "tex/main.tex", "tex/notation.tex", "tex/preamble.tex",
-        ".github/workflows/editor-review.yml", ".github/workflows/editor-review-trigger.yml",  # 09-ci REQ-CI-57
     }
 
 

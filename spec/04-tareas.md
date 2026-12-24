@@ -36,14 +36,14 @@ El estado no se guarda (D-11): se calcula con una función pura sobre una instan
 | `ref.claim_commit_sha`, `ref.claim_commit_author` | Último commit de `GET /compare/<base>...task/<n>` cuyo asunto es el de reclamo (§2.2) |
 | `ref.created_by`, `ref.last_push_at` | `GET /activity?ref=refs/heads/task/<n>` (H-TASK-2; puede faltar) |
 | `pulls` (todas, cualquier estado) | `GET /pulls?head=<owner>:task/<n>&state=all`, más `GET /pulls/<pr>/reviews` y comentarios con marcador |
-| `authz` (lead, deputy, dueños de sección, actores de CI) | `roles.yaml` leído de la **rama base** (D-08); actores de CI según 08-forja |
+| `authz` (lead, deputy, dueños de sección, actores de CI y `corrections`) | `roles.yaml` leído de la **rama base** (D-08); actores de CI según 08-forja; `corrections`: si la base tiene `.github/workflows/owner-review.yml` (00-marco D-74) |
 
 ### 1.2 Estados
 
 | Estado | Predicado de derivación (resumen de §1.5) | Transiciones permitidas | Actor y operación |
 |---|---|---|---|
-| `proposed` | Issue abierto con `task`, sin ref, y con `state:proposed` o sin aceptación válida. | → `open`; → `cancelled` | `lead`/`deputy`: `task accept <n>` (H) o quitar la etiqueta en la web; `task cancel <n>` (H). |
-| `open` | Issue abierto, aceptado, sin ref `task/<n>`. | → `claimed`; → `cancelled` | Dueño de todas las secciones: `claim <n>`; `lead`/`deputy`: `task cancel <n>`. |
+| `proposed` | Issue abierto con `task`, sin ref, y con `state:proposed` o sin aceptación válida. | → `open`; → `claimed` (solo una corrección); → `cancelled` | `lead`/`deputy`: `task accept <n>` (H) o quitar la etiqueta en la web; `task cancel <n>` (H). Quien corrige partes de otras personas: `claim <n>` (§3.1). |
+| `open` | Issue abierto, aceptado, sin ref `task/<n>`. | → `claimed`; → `cancelled` | Dueño de todas las secciones o, en una corrección, cualquier persona del equipo: `claim <n>`; `lead`/`deputy`: `task cancel <n>`. |
 | `claimed` | Ref existe; no hay PR abierto hacia `base` (o solo uno en borrador); sin `state:expired` válida. | → `in_review`; → `open`; → `expired`; → `cancelled` | Dueño: `submit`; dueño o `lead`: `release <n>`; CI: `expire-claims`; `lead`/`deputy`: `task cancel <n>`. |
 | `in_review` | Ref existe, PR abierto no borrador hacia `base`, y ninguna revisión que cuente pide cambios después de la última entrega. | → `changes_requested`; → `merged`; → `open`; → `cancelled` | Revisor que cuenta: `review request-changes <pr>` (H) o la web; humano con permiso: integración en la web; dueño o `lead`: `release <n>`; `task cancel <n>`. |
 | `changes_requested` | Como `in_review`, pero la última revisión de algún revisor que cuenta es `CHANGES_REQUESTED` y es posterior a la última entrega. | → `in_review`; → `expired`; → `open`; → `cancelled` | Dueño: `submit`; CI: `expire-claims`; `release <n>`; `task cancel <n>`. |
@@ -51,11 +51,13 @@ El estado no se guarda (D-11): se calcula con una función pura sobre una instan
 | `merged` | Existe un PR de `task/<n>` del mismo repo con `merged = true`. | Terminal. | Humano con permiso, en la web (D-09). |
 | `cancelled` | Issue cerrado sin PR integrado. | Terminal (reabrir en la web devuelve a `open` o `proposed`). | `lead`/`deputy`: `task cancel <n>`. |
 
+Donde la tabla dice «dueño o `lead`: `release <n>`», en una corrección también la libera el dueño de una de sus partes ajenas (§4.1).
+
 - **REQ-TASK-3.** El núcleo DEBE calcular el estado exclusivamente con `derive_state` (§1.5); NO DEBE guardar estados en archivos, caché compartida ni etiquetas distintas de `state:proposed` y `state:expired`.
 - **REQ-TASK-4.** `derive_state` DEBE ser una función pura: la misma instantánea produce siempre el mismo resultado, sin E/S ni lectura del reloj.
 - **REQ-TASK-5.** Solo cuentan los PR cuyo repositorio de origen es el mismo repo; los PR desde forks se ignoran y se reportan (`fork_pr_ignored`). v0.1 supone que todas las personas tienen escritura en el repo (06-permisos).
 - **REQ-TASK-80.** Desde H3, con `format: latex`, el editor del artículo cuenta como revisor en los PR que tocan el LaTeX (R2 de 06-permisos §3.2; 00-marco D-56), así que su `CHANGES_REQUESTED` también lleva la tarea a `changes_requested`. En `mode: individual` (00-marco D-57) nadie revisa: la tarea pasa de `in_review` a `merged` cuando la persona integra, sin `changes_requested`.
-- **REQ-TASK-6.** La aprobación no es un estado: `in_review` expone `approved: true|false` como dato informativo; los requisitos para integrar los define 06-permisos. En `merged`, `derive_state` no la evalúa y deja `approved: false`: una tarea integrada se deriva con lo leído en bloque, sin las revisiones de su PR (05-operaciones §9.6).
+- **REQ-TASK-6.** La aprobación no es un estado: `in_review` expone `approved: true|false` como dato informativo; los requisitos para integrar los define 06-permisos. En `merged`, `derive_state` no la evalúa y deja `approved: false`: una tarea integrada se deriva con lo leído en bloque, sin las revisiones de su PR (05-operaciones §9.6). En una corrección, `approved` pide también la aprobación del dueño de cada parte ajena que declara, y `waiting_on` nombra a los que faltan cuando ya aprobó el `lead` o el `deputy`: a ellos se les recuerda la revisión (06-permisos REQ-PERM-49).
 - **REQ-TASK-7.** `merged` es terminal. Rehacer una tarea integrada (por ejemplo, tras una reversión) DEBE hacerse con una tarea nueva que enlace a la anterior.
 
 ### 1.3 Autoridad sobre etiquetas y marcadores
@@ -72,11 +74,11 @@ Una etiqueta o un marcador solo cuenta si su último autor está autorizado. El 
 | `ack:overlap` | `lead`, `deputy` | `lead`, `deputy` |
 | `direction` | cualquiera | cualquiera |
 | marcador `claim`, `submission`, `assessment` | el dueño del reclamo | — |
-| marcador `release` | el dueño cuyo reclamo anula, o `lead` | — |
+| marcador `release` | el dueño cuyo reclamo anula, `lead` o, en una corrección, el dueño de una de sus partes ajenas | — |
 | marcador `expiry` | CI verificado, `lead` o `deputy` | — |
 | marcador `escalation` | dueño o actor de CI | — |
 
-- **REQ-TASK-8.** Una tarea está aceptada si y solo si el último evento `unlabeled` de `state:proposed` lo hizo `lead` o `deputy` y no hay un `labeled` posterior; si no, `derive_state` devuelve `proposed` con `missing_acceptance`.
+- **REQ-TASK-8.** Una tarea está aceptada si y solo si el último evento `unlabeled` de `state:proposed` lo hizo `lead` o `deputy` y no hay un `labeled` posterior; si no, `derive_state` devuelve `proposed` con `missing_acceptance`. Una corrección cuyas partes son todas ajenas no espera la aceptación (§3.1): una vez reclamada, no lleva `missing_acceptance` ni `ref_on_proposed`.
 - **REQ-TASK-9.** Un marcador de autor no autorizado DEBE ignorarse y reportarse como `forged_marker`.
 - **REQ-TASK-10.** Como cualquier persona con escritura puede editar comentarios ajenos, los marcadores son evidencia a prueba de alteración visible, no a prueba de alteración (ver 10-seguridad). La identidad se toma siempre del autor del comentario, nunca del contenido.
 
@@ -108,6 +110,7 @@ from .forge import same_login                # 08-forja §6.3
 State = Literal["proposed", "open", "claimed", "in_review",
                 "changes_requested", "merged", "expired", "cancelled"]
 ACTIVE = frozenset({"claimed", "in_review", "changes_requested", "expired"})
+HOLDING = ACTIVE - {"expired"}             # las que apartan sus partes (P6, §3)
 CLAIM_SUBJECT = "aucove: claim #"          # del módulo del nombre (D-03)
 OWNER_PRIORITY = ("activity", "claim_commit", "marker", "assignee")
 CI_LABELS = frozenset({"state:expired", "flag:blocked"})
@@ -136,6 +139,7 @@ class TaskRef:
 class Authz:
     lead: str; deputy: str | None; ci_actors: frozenset[str]
     section_owner: dict[str, str]
+    corrections: bool = False        # el proyecto admite correcciones (00-marco D-74)
     def lead_like(self) -> set[str]: return {x for x in (self.lead, self.deputy) if x}
 @dataclass(frozen=True)
 class TaskSnapshot:
@@ -150,6 +154,7 @@ class Derived:
     state: State; owner: str | None; owner_source: str | None
     pr: int | None; approved: bool; anomalies: tuple[str, ...]
     accepted_by: str | None          # actor del último `unlabeled` válido de `state:proposed`
+    waiting_on: tuple[str, ...] = () # corrección a la que solo le faltan estos dueños (REQ-TASK-6)
 
 def _in(login: str | None, group) -> bool:
     return login is not None and any(x and same_login(login, x) for x in group)
@@ -197,13 +202,45 @@ def blocked_ok(s: TaskSnapshot, owner: str | None) -> bool:  # §1.3, fila `flag
             and any(m.kind == "escalation" and same_login(m.author, owner) and m.created_at >= ev.at
                     for m in s.issue_markers))
 
+def foreign_sections(authz: Authz, login: str | None, sections) -> tuple[str, ...]:
+    """Las partes de `sections` que no son de `login`, si el proyecto admite correcciones (D-74)."""
+    if not authz.corrections or login is None:
+        return ()
+    return tuple(x for x in sections
+                 if authz.section_owner.get(x) and not same_login(authz.section_owner[x], login))
+
+def needs_acceptance(authz: Authz, login: str | None, sections) -> bool:
+    """False en una corrección cuyas partes son todas ajenas (§3.1)."""
+    return not sections or len(foreign_sections(authz, login, sections)) < len(sections)
+
+@dataclass(frozen=True)
+class Hold: section: str; tasks: tuple[int, ...]; claimed_by: str | None
+
+def busy_section(authz: Authz, number: int, login: str, sections, rows) -> Hold | None:
+    """P6: la primera parte de `sections` en la que trabaja otra persona. `rows` son las demás
+    tareas, con `number`, `state`, `owner` y `sections` (las efectivas)."""
+    if not authz.corrections:                                  # cada parte solo la reclama su dueño
+        return None
+    active = [r for r in rows if r.number != number and r.state in HOLDING
+              and not same_login(r.owner, login)]
+    for sid in sections:
+        own = same_login(authz.section_owner.get(sid), login)
+        found = sorted((r for r in active                      # sin dueño identificable (§1.6) no frena
+                        if sid in r.sections and (r.owner is not None or not own)),   # al de la parte
+                       key=lambda r: r.number)
+        if found:
+            return Hold(sid, tuple(r.number for r in found), found[0].owner)
+    return None
+
 def _claims(s: TaskSnapshot) -> list[Marker]:
     """Marcadores `claim` no anulados cuyo `login` es el autor del comentario."""
     ll = s.authz.lead_like()
     releases = [m for m in s.issue_markers if m.kind == "release"]
     def voided(c: Marker) -> bool:
+        owners = {s.authz.section_owner[x]                     # los de sus partes ajenas (§4.1)
+                  for x in foreign_sections(s.authz, c.author, c.data.get("sections", []))}
         return any(r.created_at > c.created_at
-                   and (same_login(r.author, c.author) or _in(r.author, ll)) for r in releases)
+                   and (same_login(r.author, c.author) or _in(r.author, ll | owners)) for r in releases)
     return [m for m in s.issue_markers if m.kind == "claim"
             and same_login(m.data.get("login", ""), m.author) and not voided(m)]
 
@@ -247,19 +284,28 @@ def last_submission_at(pr: Pull, owner: str | None) -> tuple[datetime, bool]:
     t = datetime.fromisoformat(rounds[-1]["submitted_at"]) if rounds else subs[-1].created_at
     return min(t, subs[-1].updated_at), True     # nunca después de la última edición
 
-def review_outcome(s: TaskSnapshot, pr: Pull, owner: str | None) -> tuple[str, bool, list[str]]:
+def _latest_reviews(s: TaskSnapshot, pr: Pull, owner: str | None) -> list[Review]:
     who = (s.authz.lead_like() | {s.authz.section_owner.get(x) for x in s.sections}) - {None, owner}
     latest: dict[str, Review] = {}
     for r in pr.reviews:
         if r.author in who and r.state in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             latest[r.author] = r
+    return list(latest.values())
+
+def _approvals(s: TaskSnapshot, pr: Pull, owner: str | None) -> tuple[bool, tuple[str, ...]]:
+    """Si aprobó `lead` o `deputy`, y los dueños de partes ajenas que faltan (06 §3.2: R1 y R3)."""
+    ok = [r.author for r in _latest_reviews(s, pr, owner) if r.state == "APPROVED"]
+    owners = {s.authz.section_owner[x]
+              for x in foreign_sections(s.authz, owner, effective_sections(s, owner)[0])}
+    return any(_in(x, s.authz.lead_like()) for x in ok), tuple(sorted(x for x in owners if not _in(x, ok)))
+
+def review_outcome(s: TaskSnapshot, pr: Pull, owner: str | None) -> tuple[str, bool, list[str]]:
     t_sub, via_core = last_submission_at(pr, owner)
     an = [] if via_core else ["submitted_outside_core"]
-    blocking = [r for r in latest.values()
+    blocking = [r for r in _latest_reviews(s, pr, owner)
                 if r.state == "CHANGES_REQUESTED" and r.submitted_at and r.submitted_at > t_sub]
-    approved = not blocking and any(r.state == "APPROVED" and a in s.authz.lead_like()
-                                    for a, r in latest.items())
-    return ("changes_requested" if blocking else "in_review"), approved, an
+    staff, pending = _approvals(s, pr, owner)
+    return ("changes_requested" if blocking else "in_review"), not blocking and staff and not pending, an
 
 def derive_state(s: TaskSnapshot) -> Derived:
     an: list[str] = []
@@ -291,10 +337,12 @@ def derive_state(s: TaskSnapshot) -> Derived:
         if open_prs: an.append("open_pr_without_ref")
         return Derived("open", None, None, None, False, tuple(an), acc)
 
-    if "state:proposed" in s.labels: an.append("ref_on_proposed")   # 4. con reclamo
-    elif acc is None: an.append("missing_acceptance")
-    owner, source, oan = resolve_owner(s); an += oan
-    an += effective_sections(s, owner)[1]                         # `spec_changed_after_claim`
+    owner, source, oan = resolve_owner(s)                         # 4. con reclamo
+    sections, san = effective_sections(s, owner)
+    if needs_acceptance(s.authz, owner, sections):
+        if "state:proposed" in s.labels: an.append("ref_on_proposed")
+        elif acc is None: an.append("missing_acceptance")
+    an += oan + san                                               # `spec_changed_after_claim`
     if owner is not None and not (len(s.assignees) == 1 and same_login(s.assignees[0], owner)):
         an.append("assignees_mismatch")
     if "flag:blocked" in s.labels and not blocked_ok(s, owner): an.append("unauthorized_label")
@@ -304,12 +352,14 @@ def derive_state(s: TaskSnapshot) -> Derived:
     if open_prs and not to_base: an.append("pr_wrong_base")
     pr = min(to_base, key=lambda p: p.created_at) if to_base else None
 
-    approved = False
+    approved, waiting = False, ()
     if pr is None or pr.draft:
         if pr is not None: an.append("draft_pr")
         base_state = "claimed"
     else:
         base_state, approved, ran = review_outcome(s, pr, owner); an += ran
+        staff, pending = _approvals(s, pr, owner)
+        waiting = pending if staff and base_state == "in_review" else ()
     exp_ok = label_ok(s, "state:expired", ll)                     # CI solo con marcador verificado
     if "state:expired" in s.labels and not exp_ok: an.append("unauthorized_label")
     if exp_ok and base_state in ("claimed", "changes_requested"):
@@ -317,7 +367,7 @@ def derive_state(s: TaskSnapshot) -> Derived:
     else:
         state = base_state
         if exp_ok: an.append("stale_expired_label")
-    return Derived(state, owner, source, pr.number if pr else None, approved, tuple(an), acc)
+    return Derived(state, owner, source, pr.number if pr else None, approved, tuple(an), acc, waiting)
 ```
 
 Las clases de §1.5 las construye `build_task_snapshot(adapter, n, authz)` en el módulo de tareas a partir de los tipos de 08 §2; ese constructor pone `Marker.ci_verified = True` solo si `get_workflow_run(run_id)` cumple `path == '.github/workflows/expire-claims.yml'`, `head_branch == default_branch` y `event` ∈ {`schedule`, `workflow_dispatch`}; si no, el marcador se ignora con `forged_marker`.
@@ -363,8 +413,8 @@ El dueño sale de la primera fuente presente en el orden `activity` > `claim_com
 `claim <n>` (MCP `claim_task`), ejecutado por `me`:
 
 1. **Lectura.** Arma la instantánea y calcula `d = derive_state(s)`. Lee `roles.yaml` de la base.
-2. **Idempotencia.** Si `d.state ∈ ACTIVE` y `d.owner == me`: repara el reflejo (paso 7), quita `state:expired` si estaba (renovación: `renewed_at` en el marcador), hace el checkout local (paso 8) y devuelve éxito con `data.already_claimed = true`. Si el dueño es otro: `E_CLAIM_ALREADY_CLAIMED` (con `owner` y `claimed_at`).
-3. **Precondiciones** (§3). Si `d.state != "open"`: `E_STATE_INVALID_TRANSITION`.
+2. **Idempotencia.** Si `d.state ∈ ACTIVE` y `d.owner == me`: repara el reflejo (paso 7), quita `state:expired` si estaba (renovación: `renewed_at` en el marcador), hace el checkout local (paso 8) y devuelve éxito con `data.already_claimed = true`; antes vuelve a pasar P6 (REQ-TASK-85). Si el dueño es otro: `E_CLAIM_ALREADY_CLAIMED` (con `owner` y `claimed_at`).
+3. **Precondiciones** (§3). Si `d.state != "open"`: `E_STATE_INVALID_TRANSITION`, salvo en una corrección cuyas partes son todas ajenas, que se reclama también en `proposed` (§3.1). Si además declara partes propias, `details.own_sections` las nombra: por ellas espera la aceptación.
 4. **Commit de reclamo.** `GET /git/ref/heads/<base>` → `base_sha`. Padre = `base_sha`, salvo traspaso (§4.3). `GET /git/commits/<padre>` → `tree`. `POST /git/commits` con `tree` del padre (commit vacío), `parents: [padre]` y **sin** `author` ni `committer` (la forja pone al usuario autenticado y la hora del servidor). Mensaje exacto:
 
    ```text
@@ -377,8 +427,8 @@ El dueño sale de la primera fuente presente en el orden `activity` > `claim_com
    ```
    Resultado: `claim_sha`, único para este intento.
 5. **Candado atómico (D-10, H-TASK-1).** `POST /git/refs` con `{"ref": "refs/heads/task/12", "sha": claim_sha}`.
-6. **Verificación posterior.** Relee el Issue. Si se cerró o volvió a `state:proposed` entre 1 y 5, compensa (§2.3) y devuelve `E_STATE_INVALID_TRANSITION` con `details.reason: "changed_during_claim"`.
-7. **Reflejo (no atómico, reparable).** `set_assignees(n, [me])` (08 §2; reemplaza el conjunto; la forja descarta en silencio el cambio si no hay permiso de escritura, así que se relee); crea o actualiza el comentario de reclamo con el marcador `claim`.
+6. **Verificación posterior.** Relee el Issue. Si se cerró o volvió a `state:proposed` entre 1 y 5 (esto último no cuenta en una corrección que no espera la aceptación), compensa (§2.3) y devuelve `E_STATE_INVALID_TRANSITION` con `details.reason: "changed_during_claim"`. Si el proyecto admite correcciones, busca además un reclamo simultáneo sobre las mismas partes (REQ-TASK-84).
+7. **Reflejo (no atómico, reparable).** `set_assignees(n, [me])` (08 §2; reemplaza el conjunto; la forja descarta en silencio el cambio si no hay permiso de escritura, así que se relee); crea o actualiza el comentario de reclamo con el marcador `claim`, que en una corrección menciona a los dueños de las partes ajenas (REQ-TASK-86).
 8. **Local.** Con clon local: `git fetch origin task/<n>` y `git switch task/<n>`. Con árbol sucio se omite el checkout con el aviso `W_STATE_CHECKOUT_SKIPPED`.
 9. **Respuesta.** `data`: `state`, `branch`, `claim_sha`, `context` (paquete de fase `claim`, §8.2) y `assessment_required: true`.
 
@@ -396,7 +446,8 @@ El `GET` después del 201 cuesta una lectura y detecta un hipotético doble 201:
 
 - **REQ-TASK-20.** El ganador de una carrera se decide solo por el paso 5: quien ve la ref apuntando a su propio `claim_sha`. Ninguna otra lectura (asignados, comentarios) DEBE decidir quién ganó.
 - **REQ-TASK-21.** El perdedor NO DEBE compensar nada: su commit de reclamo queda inalcanzable y la forja lo recoge.
-- **REQ-TASK-22.** La única compensación del reclamo es la del paso 6: borrar la ref (`DELETE /git/refs/heads/task/<n>`) tras un GET que confirme que apunta a `claim_sha`; DELETE no es condicional en GitHub y la ventana se acepta. En la puerta web no hay compensación, porque borrar una rama da 403 por push y por la API (00-marco D-41): `claim` devuelve `E_STATE_INVALID_TRANSITION` con `details.reason: "changed_during_claim"` y `details.compensated: false`, y la ref queda como anomalía (`ref_on_closed_issue` o `ref_on_proposed`, §1.6) hasta que el dueño o el `lead` la liberen desde la terminal o la pestaña Code de Claude Desktop.
+- **REQ-TASK-84.** Dos tareas distintas pueden pasar P6 a la vez y apartar la misma parte, porque cada una crea su propia ref. Por eso, en un proyecto que admite correcciones, el paso 6 DEBE listar otra vez las refs `task/*`. Si aparece una que no estaba en el paso 1, de otra persona y con una parte en común, queda el reclamo de número menor: el de número mayor compensa enseguida, y el de número menor espera unos segundos (5 lecturas, una por segundo) a que la otra ref desaparezca; si sigue ahí, terminó sin verlo, y compensa él. El que se retira devuelve `E_CLAIM_SECTION_BUSY` con `details.compensated`. Como cada reclamo crea su ref antes de listar las demás, al menos uno de los dos ve al otro, y nunca siguen los dos. Justo después de escribir, la forja puede responder todavía con las refs de antes (`CT-REF-04`): si la lista no trae la ref propia, se pide otra vez, también hasta 5 veces.
+- **REQ-TASK-22.** La única compensación del reclamo es la del paso 6: borrar la ref (`DELETE /git/refs/heads/task/<n>`) tras un GET que confirme que apunta a `claim_sha`; DELETE no es condicional en GitHub y la ventana se acepta. En la puerta web no hay compensación, porque borrar una rama da 403 por push y por la API (00-marco D-41): `claim` devuelve el mismo error con `details.compensated: false`, y la ref queda como anomalía (`ref_on_closed_issue` o `ref_on_proposed`, §1.6) hasta que el dueño o el `lead` la liberen desde la terminal o la pestaña Code de Claude Desktop. Si lo que pasó fue REQ-TASK-84, repetir `claim` sigue dando `E_CLAIM_SECTION_BUSY` (REQ-TASK-85) hasta que se libere una de las dos tareas.
 - **REQ-TASK-23.** Un fallo en el paso 7 NO DEBE deshacer el reclamo: la operación devuelve `ok: true` con el aviso `W_FORGE_REFLECTION_FAILED`, y la próxima operación del dueño o `expire-claims` lo repara.
 - **REQ-TASK-24.** `claim` DEBE ser idempotente: repetirla el mismo dueño no crea commits ni refs nuevos.
 - **REQ-TASK-25.** El commit de reclamo es vacío y lleva los trailers `Task: #<n>` y `AI-Use: none`; la trazabilidad lo excluye por tener el mismo árbol que su padre, no por su asunto (11 §2.7).
@@ -437,28 +488,53 @@ El skill de inicio es la entrada de cada persona al flujo (00-marco §5.8 y D-70
 |---|---|---|
 | P1 | `me` figura en `roles.yaml` (base) con `role: researcher` o `lead`. | `E_PERM_NOT_A_MEMBER` |
 | P2 | La tarea declara al menos una parte, salvo que `me` sea `lead` o `deputy`; todas existen en `roles.yaml` (D-19). | `E_CLAIM_NO_SECTIONS` / `E_VALIDATION_UNKNOWN_SECTION` |
-| P3 | `me` es dueño de **todas** las secciones declaradas. Rige también para el `lead`. | `E_PERM_SECTION_NOT_OWNED` |
+| P3 | `me` es dueño de **todas** las secciones declaradas, o el proyecto admite correcciones (§3.1). Rige también para el `lead`. | `E_PERM_SECTION_NOT_OWNED` |
 | P4 | Reclamos activos de `me` (estados `claimed`, `changes_requested` y `expired`; `in_review` no cuenta) < `limits.max_active_claims`. | `E_CLAIM_LIMIT_REACHED` |
 | P5 | No hay un traspaso vigente a otra persona (§4.3). | `E_CLAIM_RESERVED` |
-| P6 | Si `limits.exclusive_sections: true`, ninguna otra tarea activa declara una de las mismas secciones. | `E_CLAIM_SECTION_BUSY` |
+| P6 | Una parte, una persona a la vez: en un proyecto que admite correcciones, ninguna tarea vigente (`claimed`, `in_review` o `changes_requested`) de **otra** persona declara una de las mismas secciones. Con `limits.exclusive_sections: true`, tampoco otra tarea activa de la misma persona. | `E_CLAIM_SECTION_BUSY` |
 
-**Tarea que toca la sección de otra persona.** v0.1 no tiene permisos concedidos por tarea (reservado; Q-TASK-4). Ante P3, el error DEBE incluir `data.foreign_sections: [{section, owner}]` y `data.options`, en este orden de preferencia:
+### 3.1 Corregir la parte de otra persona
+
+Una **corrección** (00-marco D-74) es una tarea que declara al menos una parte cuyo dueño, según `roles.yaml` de la base, no es quien la reclama. No lleva etiqueta: se deduce de las partes y del reclamante (`foreign_sections`, §1.5). Un proyecto las admite si su base tiene `.github/workflows/owner-review.yml`, el workflow que publica la aprobación de los dueños (09-ci §4.5); si no, rige §3.2.
+
+| | Cualquier tarea | Una corrección |
+|---|---|---|
+| Aceptación (REQ-TASK-8) | El `lead` o el `deputy`, antes del reclamo. | No hace falta si todas sus partes son ajenas: el dueño y el responsable deciden sobre el PR. Si además declara una parte propia, sí. |
+| Reclamo | P1 a P6. | Igual. P6 aparta la parte, también para su dueño. |
+| Aviso al dueño de la parte | — | Mención, alerta en su contexto y petición de revisión (REQ-TASK-86). |
+| Vencimiento (§4.2) | `limits.claim_expiry_days`. | `limits.correction_expiry_days`. |
+| Quién la libera (§4.1) | Quien la reclamó o el `lead`. | También el dueño de una de sus partes ajenas. |
+| Aprobaciones | R1 y R2 de 06-permisos §3.2. | Además, la del dueño de cada parte ajena que toca el PR (R3). |
+
+Si P6 falla, `details` lleva `{section, tasks, claimed_by}` y `data.options` dice lo que se puede hacer:
+
+- `note`, si la parte no es de `me`: dejar la corrección anotada en la tarea que la ocupa, con `task propose --note-in <n>` (05 §9.10), para que la incluya quien ya trabaja ahí.
+- `release`, si la parte es de `me`: liberar la corrección que la ocupa (§4.1).
+- `wait`: esperar a que esa tarea se integre, se libere o venza.
+
+### 3.2 Proyectos que no admiten correcciones
+
+Sin `owner-review.yml` en la base, una tarea solo declara partes de quien la reclama. Ante P3, el error DEBE incluir `data.foreign_sections: [{section, owner}]` y `data.options`, en este orden de preferencia:
 
 1. `split`: la parte ajena pasa a una tarea nueva (`task propose` con esas secciones y "Parte de #<n>"), y la persona o el `lead` quitan esas secciones del Issue original en la web. Reducir secciones es seguro. Agregarlas después del reclamo no amplía el alcance mientras el marcador `claim` conserve sus `sections`, porque el alcance usa `claim.sections ∩` las actuales (§1.5); pero el marcador y el cuerpo del Issue los puede editar quien tiene escritura (REQ-TASK-10), y sin marcador el alcance son las secciones actuales (`claim_without_marker`). La ampliación solo alcanza secciones del propio reclamante (P3, con `roles.yaml` de la base), queda en el historial de ediciones y pasa por la revisión del PR; fijar las secciones en un dato que el reclamante no pueda reescribir es Q-TASK-9.
 2. `owner_claims`: si todas las secciones son de otra persona, la reclama ella.
 3. `reassign_section`: el `lead` cambia el dueño en `roles.yaml` (PR del responsable) y la tarea se reclama después.
 
-- **REQ-TASK-26.** El agente NO DEBE resolver P3 por su cuenta: presenta las opciones a la persona y, si ella lo pide, ejecuta `task propose` para la parte ajena.
-- **REQ-TASK-27.** El alcance efectivo es (secciones declaradas efectivas ∩ secciones cuyo dueño es el reclamante, según `roles.yaml` de la base) ∪ {`memory/notes/task-<n>.md`} ∪ {archivos nuevos en `memory/decisions/`} ∪ (si el reclamante es `lead` o `deputy`: rutas de clase `lead`, sin declararlas; Q-PERM-3). Las rutas `generated` solo cambian por regeneración, que verifica el CI. Lo aplican `check_path` (06) y el alcance de CI (09).
+### 3.3 Requisitos
+
+- **REQ-TASK-26.** El agente NO DEBE resolver P3 ni P6 por su cuenta: presenta las opciones a la persona y ejecuta la que ella elija. Tampoco DEBE proponer ni reclamar una corrección que la persona no pidió.
+- **REQ-TASK-27.** El alcance efectivo es (secciones declaradas efectivas; en un proyecto que no admite correcciones, solo aquellas cuyo dueño es el reclamante, según `roles.yaml` de la base) ∪ {`memory/notes/task-<n>.md`} ∪ {archivos nuevos en `memory/decisions/`} ∪ (si el reclamante es `lead` o `deputy`: rutas de clase `lead`, sin declararlas; Q-PERM-3). Las rutas `generated` solo cambian por regeneración, que verifica el CI. Lo aplican `check_path` (06) y el alcance de CI (09).
 - **REQ-TASK-28.** P4 se evalúa antes del paso 5. Una carrera del mismo usuario que lo supere en uno se tolera y se reporta como aviso `W_CLAIM_LIMIT_EXCEEDED`, sin compensar.
 - **REQ-TASK-29.** Para contar P4, el núcleo DEBERÍA listar primero `GET /git/matching-refs/heads/task/` y calcular el dueño solo de esas tareas.
-- **REQ-TASK-30.** Si `limits.exclusive_sections` es `false` (valor por defecto), el reclamo que comparte sección con otra tarea activa del mismo dueño procede con el aviso `W_CLAIM_SECTION_SHARED`.
+- **REQ-TASK-30.** Si `limits.exclusive_sections` es `false` (valor por defecto), el reclamo que comparte sección con otra tarea activa de la misma persona procede con el aviso `W_CLAIM_SECTION_SHARED`.
+- **REQ-TASK-85.** Una tarea `expired` ya no aparta sus partes, así que renovarla DEBE comprobar otra vez P6: `claim` y `submit` fallan con `E_CLAIM_SECTION_BUSY`; `save` sube el trabajo sin renovar y avisa con `W_CLAIM_NOT_RENEWED`; y `expire-claims` deja la etiqueta (motivo `section_busy` en `skipped`). Un `claim` repetido comprueba P6 siempre y, si el Issue declara ahora una parte propia que no tenía al reclamar, también la aceptación: el marcador `claim` se reescribe con las partes actuales, y sin esto bastaría agregarlas después para saltarse las dos.
+- **REQ-TASK-86.** El dueño de una parte DEBE enterarse de que otra persona la corrige sin tener que buscarlo: el comentario de reclamo lo menciona y le dice que el PR necesitará su aprobación, que mientras tanto nadie más puede empezar una tarea ahí y cómo liberarla; `context` lo muestra con la alerta `section_held` mientras la tarea siga vigente (05 §9.7); y `submit` le pide la revisión (§7).
 
 ## 4. Liberación, vencimiento, reasignación y cancelación
 
 ### 4.1 `release <n>` (dueño o `lead`)
 
-1. Precondición: `d.state ∈ ACTIVE` y el actor es `d.owner` o `lead`; si no, `E_CLAIM_NOT_HELD`. Si la tarea ya está `open`, éxito sin cambios.
+1. Precondición: `d.state ∈ ACTIVE` y el actor es `d.owner`, `lead` o, en una corrección, el dueño de una de sus partes ajenas (§3.1); si no, `E_CLAIM_NOT_HELD`. Si la tarea ya está `open`, éxito sin cambios.
 2. Si el actor es el dueño y hay cambios locales sin guardar en `task/<n>`: `save` primero.
 3. Si hay un PR abierto: `PATCH /pulls/<pr>` con `state: closed`.
 4. **Archivo del trabajo.** Si `compare(<base>...task/<n>)` contiene algún commit distinto de los de reclamo: `POST /git/refs` con `refs/tags/archive/task-<n>-<k>` apuntando a `head_sha`, con `k` = 1 + número de etiquetas `archive/task-<n>-*` (`GET /git/matching-refs/tags/archive/task-<n>-`). Si responde 422, reintenta con `k+1`.
@@ -492,20 +568,27 @@ def expire_claims(tasks, now, cfg):          # cfg = project.yaml: limits.*
             continue
         last = last_activity_at(s, d)
         idle_days = (now - last).total_seconds() / 86400
+        parts = effective_sections(s, d.owner)[0]
+        foreign = foreign_sections(s.authz, d.owner, parts)
+        limit, notice = cfg.claim_expiry_days, cfg.expiry_warning_days
+        if foreign:                           # una corrección (REQ-TASK-87)
+            limit, notice = cfg.correction_expiry_days, min(notice, cfg.correction_expiry_days / 2)
         if d.state in ("claimed", "changes_requested"):
-            if idle_days >= cfg.claim_expiry_days:
+            if idle_days >= limit:
                 add_label(s, "state:expired")
-                upsert_expiry_comment(s, phase="expired", mention=[d.owner, s.authz.lead])
-            elif (idle_days >= cfg.claim_expiry_days - cfg.expiry_warning_days
-                  and not warned_since(s, last)):
+                others = [s.authz.section_owner[x] for x in foreign] or [s.authz.lead]
+                upsert_expiry_comment(s, phase="expired", mention=[d.owner, *others])
+            elif idle_days >= limit - notice and not warned_since(s, last):
                 upsert_expiry_comment(s, phase="warning", mention=[d.owner])
         elif d.state == "expired" and last > labeled_at(s, "state:expired"):
-            remove_label(s, "state:expired")  # hubo actividad fuera del núcleo
+            if busy_section(s.authz, s.number, d.owner, parts, rows(tasks)) is None:   # REQ-TASK-85
+                remove_label(s, "state:expired")  # hubo actividad fuera del núcleo
 ```
 
 - **REQ-TASK-33.** Solo `claimed` y `changes_requested` vencen. `in_review` NO DEBE vencer, porque la espera es del revisor.
 - **REQ-TASK-34.** Una tarea con `flag:blocked` válida según §1.3 NO DEBE vencer ni recibir avisos.
-- **REQ-TASK-35.** Vencer NO DEBE borrar la ref ni cambiar asignados: solo agrega `state:expired` y actualiza un único comentario con el marcador `expiry` (`{task, phase, idle_days, last_activity_at, head_sha, run_id}`, con `phase` ∈ `warning`, `expired`). El dueño renueva con `claim <n>` o `save`, que quitan la etiqueta; liberar una tarea vencida de otra persona es decisión del `lead` (capa correctiva).
+- **REQ-TASK-35.** Vencer NO DEBE borrar la ref ni cambiar asignados: solo agrega `state:expired` y actualiza un único comentario con el marcador `expiry` (`{task, phase, idle_days, last_activity_at, head_sha, run_id}`, con `phase` ∈ `warning`, `expired`). El dueño renueva con `claim <n>` o `save`, que quitan la etiqueta; liberar una tarea vencida de otra persona es decisión del `lead` o, en una corrección, del dueño de la parte (capa correctiva).
+- **REQ-TASK-87.** Una corrección vence a los `limits.correction_expiry_days` (2) sin actividad, porque aparta la parte de otra persona. Avisa a la mitad de ese plazo o, si es más tarde, `limits.expiry_warning_days` antes de vencer; y al vencer menciona a quien la reclamó y a los dueños de las partes ajenas, para los que la parte queda libre. Como `expire-claims` corre una vez al día (09-ci §6), puede tardar hasta un día más.
 - **REQ-TASK-36.** `expire-claims` DEBE ser idempotente: dos ejecuciones seguidas no cambian nada ni publican nada nuevo.
 - **REQ-TASK-37.** El workflow que lo ejecuta lo define 09-ci. Los programados corren sobre la rama por defecto, se pueden retrasar con carga y en repos públicos se desactivan tras 60 días sin actividad; por eso `status` DEBE mostrar la fecha de la última ejecución de `expire-claims` si tiene más de 48 h.
 
@@ -561,11 +644,11 @@ Justificación, pensando en usuarios no técnicos: (1) la fusión resuelve los c
 
 | Clase del archivo (00-marco §5.2) | Resolución | Quién |
 |---|---|---|
-| `section` dentro del alcance (REQ-TASK-27) | `agent`: el agente resuelve en la sesión y muestra el resultado a la persona. En la práctica solo choca con otra tarea del mismo dueño ya integrada. | agente |
+| `section` dentro del alcance (REQ-TASK-27) | `agent`: el agente resuelve en la sesión y muestra el resultado a la persona. En la práctica solo choca con otra tarea ya integrada sobre la misma parte. | agente |
 | `lead`, si el reclamante es `lead` o `deputy` (dentro del alcance, REQ-TASK-27) | `agent` | agente |
 | `task` (`memory/notes/task-<n>.md`) | `agent` | agente |
 | `append` (`memory/decisions/`), agregado en ambos lados | `auto_rename`: el núcleo renombra el archivo propio con un nombre nuevo válido (03-esquemas) | núcleo |
-| Cualquier ruta fuera del alcance (`lead` si el reclamante no es `lead` ni `deputy`, `generated`, sección ajena) | `auto_base`: se toma la versión de la base y el diff propio se guarda en `.aucove/work/dropped/<id>/<YYYYMMDDTHHMMSSZ>-task-<n>.patch`; aviso `W_STATE_OUT_OF_SCOPE_DROPPED` | núcleo |
+| Cualquier ruta fuera del alcance (`lead` si el reclamante no es `lead` ni `deputy`, `generated`, una sección que no está en él) | `auto_base`: se toma la versión de la base y el diff propio se guarda en `.aucove/work/dropped/<id>/<YYYYMMDDTHHMMSSZ>-task-<n>.patch`; aviso `W_STATE_OUT_OF_SCOPE_DROPPED` | núcleo |
 
 5. **Validación posterior.** Tras resolver, `validate` limitado a la tarea (esquemas, marcadores de conflicto, alcance). La compilación local es opcional (D-14).
 6. Si quedan conflictos `agent`, `update` devuelve `ok: false`, `E_STATE_MERGE_CONFLICT`, `data.conflicts: [{path, class, resolution}]` y deja la fusión en curso. El agente edita y ejecuta `update --continue`, que exige que no queden marcadores `<<<<<<<`, `=======` ni `>>>>>>>`, hace el commit de fusión y empuja. `update --abort` ejecuta `git merge --abort`.
@@ -582,7 +665,7 @@ Se escala cuando (a) la persona decide que el agente no pudo resolver un conflic
 
 ### 6.4 Archivos compartidos que suelen chocar
 
-Por D-19, solo las tareas reclamadas por `lead` o `deputy` editan archivos `lead`, así que los choques **textuales** entre personas solo pueden darse entre esas tareas; lo que queda son rupturas **semánticas** y choques entre tareas del mismo dueño.
+Por D-19, solo las tareas reclamadas por `lead` o `deputy` editan archivos `lead`, así que los choques **textuales** entre personas solo pueden darse entre esas tareas; lo que queda son rupturas **semánticas** y choques entre tareas del mismo dueño. Dos personas tampoco cambian a la vez la misma parte: por P6, la segunda empieza cuando la primera terminó.
 
 | Archivo | Riesgo | Regla en v0.1 |
 |---|---|---|
@@ -597,16 +680,16 @@ Por D-19, solo las tareas reclamadas por `lead` o `deputy` editan archivos `lead
 
 Antes de llamar a `submit`, el skill `entregar`/`submit` (01-arquitectura lo genera) indica al modelo que redacte la nota de sesión (la pasa a `submit` como `note`) y, si hubo decisiones, que las registre con `decision propose`.
 
-1. **Precondiciones.** Rama actual `task/<n>` (si no, `E_STATE_NOT_ON_TASK_BRANCH`), dueño `me`, estado `claimed`, `changes_requested` o `expired` (renueva). En `in_review` se permite: actualiza la entrega sin pedir revisión otra vez.
+1. **Precondiciones.** Rama actual `task/<n>` (si no, `E_STATE_NOT_ON_TASK_BRANCH`), dueño `me`, estado `claimed`, `changes_requested` o `expired` (renueva, si P6 lo permite: REQ-TASK-85). En `in_review` se permite: actualiza la entrega sin pedir revisión otra vez.
 2. **Guardar.** `save` (commit con trailers de 11-trazabilidad y push). Comprueba REQ-TASK-32.
 3. **Actualizar.** `update` (§6). Con conflictos se detiene: los workflows `pull_request` no corren si el PR tiene conflictos. Si hay un Issue `main-broken` abierto, omite este paso con el aviso `W_STATE_MAIN_BROKEN` (§10.3).
 4. **Comprobaciones locales** (rápidas, reflejan las de CI): todos los archivos de `git diff --name-only origin/<base>...HEAD` dentro del alcance (`check_path`); sin marcadores de conflicto; archivos de decisión solo **nuevos** y válidos; compilación local solo con `format: latex` y si `project.yaml` la activa (D-14). Si fallan: `E_PERM_PATH_DENIED` u otro `E_VALIDATION_*`, sin crear el PR.
 5. **Nota de sesión.** `submit` recibe la nota como objeto `note` (05 §9.18) y la escribe en `memory/notes/task-<n>.md`, que DEBE cumplir su esquema (03-esquemas); una ronda nueva exige un bloque nuevo. Si falta: `E_VALIDATION_NOTE_MISSING` con la plantilla en `hint`.
 6. **Decisiones.** Valida los archivos nuevos de `memory/decisions/` del diff (03-esquemas); que ningún archivo existente cambió lo exige además 09-ci.
-7. **PR.** Si no hay PR abierto hacia la base: `POST /pulls` con `head: "task/<n>"`, `base`, `draft: false`, título = título del Issue y cuerpo según la plantilla de PR (03-esquemas), que DEBE contener `Closes #<n>`. Un PR cerrado anterior no se reabre: el nuevo lo enlaza ("Reemplaza a #<pr>").
+7. **PR.** Si no hay PR abierto hacia la base: `POST /pulls` con `head: "task/<n>"`, `base`, `draft: false`, título = título del Issue y cuerpo según la plantilla de PR (03-esquemas), que DEBE contener `Closes #<n>` y, en una corrección, las partes ajenas que toca, con la mención de sus dueños. Un PR cerrado anterior no se reabre: el nuevo lo enlaza ("Reemplaza a #<pr>").
 8. **Borrador.** Si hay un PR abierto en borrador: `E_STATE_PR_DRAFT`, `retryable: false`, `hint` "márcalo como listo en la web del PR".
 9. **Registro.** Crea o actualiza el comentario de entrega con el marcador `submission`: `{"task", "rounds": [{"round", "head_sha", "submitted_at", "local_checks": {…}, "note_path"}]}`.
-10. **Revisión.** `POST /pulls/<pr>/requested_reviewers`: al `lead`; si el dueño es el `lead`, al `deputy` (D-17; sin suplente, aviso de 06-permisos). En una nueva ronda, también a quienes pidieron cambios.
+10. **Revisión.** `POST /pulls/<pr>/requested_reviewers`: al `lead`; si el dueño es el `lead`, al `deputy` (D-17; sin suplente, aviso de 06-permisos). En una corrección, también a los dueños de las partes ajenas que toca (R3 de 06 §3.2). En una nueva ronda, también a quienes pidieron cambios.
 11. **Respuesta.** `data`: `pr`, `url`, `round`, `state: "in_review"`, `context` (paquete de fase `submission`) y `assessment_required: true`. El modelo evalúa y llama a `record-assessment` (§8.3).
 
 - **REQ-TASK-52.** `submit` DEBE ser idempotente: si el PR ya existe y `head_sha` no cambió desde la última ronda, no crea ronda ni pide revisión otra vez.
@@ -620,7 +703,7 @@ Antes de llamar a `submit`, el skill `entregar`/`submit` (01-arquitectura lo gen
 
 | Capa | Qué hace | Dónde corre | ¿Bloquea? |
 |---|---|---|---|
-| Preventiva | Reclamo atómico, dueño único por sección, P1–P6, alcance efectivo (REQ-TASK-27). | Núcleo, al reclamar y al guardar. | Sí (son precondiciones). |
+| Preventiva | Reclamo atómico, dueño único por sección, P1–P6 (con P6, una parte, una persona a la vez), alcance efectivo (REQ-TASK-27). | Núcleo, al reclamar y al guardar. | Sí (son precondiciones). |
 | Detectiva determinista | Hechos sin modelo en el paquete: tareas activas con secciones comunes, archivos tocados por otras ramas activas (`compare`), base adelantada, `main-broken`. En CI: alcance, compilación, esquemas, lints (09-ci). | Núcleo y CI. | Solo los checks requeridos de CI (D-13). |
 | Detectiva semántica | El modelo de la sesión compara la tarea o el diff con el paquete y registra su evaluación. | Sesión de quien reclama o entrega (el núcleo nunca llama a un modelo, D-15). | No: consultiva. |
 | Correctiva | Liberar, cancelar, pedir cambios, reconocer la dirección, integrar. | El `lead` (humano). | Decide el humano. |
@@ -815,7 +898,8 @@ S1 dio la salida (ii) ampliada de la regla de tres salidas (00-marco D-22 y D-41
 | `limits.max_active_claims` | clave de `project.yaml` (entero, por defecto 3) | Máximo de reclamos activos por persona (P4). |
 | `limits.claim_expiry_days` | clave de `project.yaml` (entero, por defecto 14) | Días de inactividad para vencer (§4.2). |
 | `limits.expiry_warning_days` | clave de `project.yaml` (entero, por defecto 3) | Días de aviso antes del vencimiento. |
-| `limits.exclusive_sections` | clave de `project.yaml` (booleano, por defecto `false`) | Prohíbe dos tareas activas sobre una misma sección (P6). |
+| `limits.correction_expiry_days` | clave de `project.yaml` (entero, por defecto 2) | Días de inactividad para que venza una corrección (REQ-TASK-87). |
+| `limits.exclusive_sections` | clave de `project.yaml` (booleano, por defecto `false`) | Prohíbe también dos tareas activas de la misma persona sobre una sección (P6). |
 | `limits.handoff_hold_days` | clave de `project.yaml` (entero, por defecto 7) | Vigencia de un traspaso (§4.3). |
 | `coordinator.require_direction_ack` | clave de `project.yaml` (booleano, por defecto `false`) | Activa la regla `direction-ack`. |
 | `direction-ack` | regla de `aucove/validate` | Regla opcional de §9. |
@@ -828,18 +912,18 @@ S1 dio la salida (ii) ampliada de la regla de tres salidas (00-marco D-22 y D-41
 | `scope`, `contradiction`, `reference` | valores de `kind` | Tipo de traslape. |
 | `reformulates_claim`, `out_of_scope_method`, `contradicts_decision`, `changes_conclusions` | valores de `criteria` | Criterios de cambio de dirección. |
 | `agent`, `auto_rename`, `auto_base` | valores de `resolution` | Resolución de conflictos (§6.2). |
+| `note`, `release`, `wait`; `split`, `owner_claims`, `reassign_section` | valores de `data.options` de `claim` | Lo que se puede hacer cuando la parte está ocupada (§3.1) o el proyecto no admite correcciones (§3.2). |
 | `E_CLAIM_ALREADY_CLAIMED`, `E_CLAIM_LIMIT_REACHED`, `E_CLAIM_NO_SECTIONS`, `E_CLAIM_SECTION_BUSY`, `E_CLAIM_RESERVED`, `E_CLAIM_NOT_HELD`, `E_STATE_INVALID_TRANSITION`, `E_STATE_DIRTY_WORKTREE`, `E_STATE_NOT_ON_TASK_BRANCH`, `E_STATE_MERGE_CONFLICT`, `E_STATE_UNSUPPORTED_DOOR`, `E_STATE_PR_DRAFT`, `E_VALIDATION_UNKNOWN_SECTION`, `E_VALIDATION_NOTE_MISSING`, `E_VALIDATION_ASSESSMENT`, `E_FORGE_UNEXPECTED`, `E_FORGE_CONFLICT`, `E_PERM_NOT_A_MEMBER`, `E_PERM_SECTION_NOT_OWNED`, `E_PERM_PATH_DENIED`, `E_NET_OFFLINE` | códigos de error canónicos (05-operaciones §12.1) | Los que usa este capítulo; no propone `E_*` propios. |
 | `fork_pr_ignored`, `missing_acceptance`, `assignee_without_ref`, `stale_expired_label`, `open_pr_without_ref`, `ref_on_proposed`, `ref_without_owner`, `owner_sources_disagree`, `claim_without_marker`, `claim_ref_replaced`, `assignees_mismatch`, `pr_closed_unmerged`, `multiple_open_prs`, `pr_wrong_base`, `draft_pr`, `submitted_outside_core`, `unauthorized_label`, `issue_open_after_merge`, `reopened_after_merge`, `closed_without_merged_pr`, `ref_on_closed_issue`, `open_pr_on_closed_issue`, `forged_marker`, `spec_changed_after_claim` | códigos de anomalía (valores de `details.anomalies` de `W_STATE_ANOMALY`) | Salidas de `derive_state` (§1.5, §1.6). |
-| `W_STATE_ANOMALY`, `W_FORGE_REFLECTION_FAILED`, `W_STATE_CHECKOUT_SKIPPED`, `W_CLAIM_LIMIT_EXCEEDED`, `W_CLAIM_SECTION_SHARED`, `W_STATE_OUT_OF_SCOPE_DROPPED`, `W_VALIDATION_UNCITED_OVERLAP`, `W_VALIDATION_UNKNOWN_PLAN_IDS`, `W_STATE_MAIN_BROKEN` | códigos de aviso (05-operaciones §12.2) | Avisos de las operaciones de este capítulo. |
+| `W_STATE_ANOMALY`, `W_FORGE_REFLECTION_FAILED`, `W_STATE_CHECKOUT_SKIPPED`, `W_CLAIM_LIMIT_EXCEEDED`, `W_CLAIM_SECTION_SHARED`, `W_CLAIM_NOT_RENEWED`, `W_STATE_OUT_OF_SCOPE_DROPPED`, `W_VALIDATION_UNCITED_OVERLAP`, `W_VALIDATION_UNKNOWN_PLAN_IDS`, `W_STATE_MAIN_BROKEN` | códigos de aviso (05-operaciones §12.2) | Avisos de las operaciones de este capítulo. |
 
 ## 14. Preguntas abiertas
 
 - **Q-TASK-3.** ¿Se permite la aceptación automática de tareas propuestas por el dueño de todas sus secciones? Reduciría la fricción del piloto, pero choca con D-09.
-- **Q-TASK-4.** ¿Hacen falta permisos concedidos por tarea (una sección ajena con permiso del dueño y doble aprobación) en una fase posterior, o basta con dividir?
 - **Q-TASK-5.** ¿Qué valores por defecto de `claim_expiry_days` y `max_active_claims` sirven a un piloto de 4 a 6 semanas? ¿Hace falta un valor por persona en `roles.yaml`?
 - **Q-TASK-6.** ¿Hace falta una operación para editar las secciones de un Issue (hoy se hace en la web) y una operación `revert` solo humana?
 - **Q-TASK-7.** ¿Editar un comentario con menciones nuevas notifica en GitHub? REQ-TASK-67 evita depender de eso publicando un comentario nuevo, pero conviene verificarlo para reducir ruido.
-- **Q-TASK-9.** El alcance efectivo usa `claim.sections ∩` las secciones actuales (§1.5), pero el marcador `claim` y el cuerpo del Issue los puede editar quien tiene escritura (REQ-TASK-10), y sin marcador el alcance son las secciones actuales. ¿Se fijan las secciones en un dato que el reclamante no pueda reescribir (el commit de reclamo o la aceptación del `lead`) y se trata `claim_without_marker` como «sin secciones»? No bloquea v0.1: la ampliación solo alcanza secciones del propio reclamante, queda en el historial y pasa por la revisión del PR.
+- **Q-TASK-9.** El alcance efectivo usa `claim.sections ∩` las secciones actuales (§1.5), pero el marcador `claim` y el cuerpo del Issue los puede editar quien tiene escritura (REQ-TASK-10), y sin marcador el alcance son las secciones actuales. ¿Se fijan las secciones en un dato que el reclamante no pueda reescribir (el commit de reclamo o la aceptación del `lead`) y se trata `claim_without_marker` como «sin secciones»? No bloquea v0.1: la ampliación solo alcanza partes del propio reclamante o, en una corrección, partes cuyo dueño tiene que aprobar el PR; queda en el historial y pasa por la revisión.
 
 ## 15. Referencias
 

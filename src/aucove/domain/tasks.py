@@ -23,7 +23,7 @@ Diferencias con el texto de 04 §1.5, todas de robustez o de REQ-FORGE-46:
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Literal, get_args
+from typing import Literal, Protocol, get_args
 
 from .text import same_login
 
@@ -32,10 +32,12 @@ __all__ = [
     "ANOMALIES",
     "CI_LABELS",
     "CI_MARKER_WINDOW",
+    "HOLDING",
     "OWNER_PRIORITY",
     "STATES",
     "Authz",
     "Derived",
+    "Hold",
     "LabelEvent",
     "Marker",
     "Pull",
@@ -46,12 +48,15 @@ __all__ = [
     "accepted",
     "accepted_by",
     "blocked_ok",
+    "busy_section",
     "derive_state",
     "effective_sections",
     "expiry_markers",
+    "foreign_sections",
     "label_ok",
     "last_submission_at",
     "live_claims",
+    "needs_acceptance",
     "resolve_owner",
     "review_outcome",
 ]
@@ -62,6 +67,7 @@ State = Literal[
 ]
 STATES: frozenset[str] = frozenset(get_args(State))
 ACTIVE = frozenset({"claimed", "in_review", "changes_requested", "expired"})
+HOLDING = ACTIVE - {"expired"}  # las que apartan sus partes: un reclamo vencido, ya no (00-marco D-74)
 OWNER_PRIORITY = ("activity", "claim_commit", "marker", "assignee")
 CI_LABELS = frozenset({"state:expired", "flag:blocked"})
 CI_MARKER_WINDOW = timedelta(minutes=10)  # etiqueta de CI <-> marcador `expiry` (§1.3)
@@ -150,6 +156,7 @@ class Authz:
     deputy: str | None
     ci_actors: frozenset[str]
     section_owner: dict[str, str]
+    corrections: bool = False  # el proyecto admite correcciones (00-marco D-74)
 
     def lead_like(self) -> set[str]:
         return {x for x in (self.lead, self.deputy) if x}
@@ -182,6 +189,8 @@ class Derived:
     approved: bool
     anomalies: tuple[str, ...]
     accepted_by: str | None  # actor del último `unlabeled` válido de `state:proposed`
+    # Corrección que solo espera a los dueños de sus partes ajenas: quiénes faltan (00-marco D-74)
+    waiting_on: tuple[str, ...] = ()
 
 
 def _in(login: str | None, group: Iterable[str | None]) -> bool:
@@ -258,14 +267,75 @@ def blocked_ok(s: TaskSnapshot, owner: str | None) -> bool:  # §1.3, fila `flag
                     for m in s.issue_markers))
 
 
+def foreign_sections(authz: Authz, login: str | None, sections: Iterable[str]) -> tuple[str, ...]:
+    """Las partes de `sections` que no son de `login`, si el proyecto admite correcciones (D-74)."""
+    if not authz.corrections or login is None:
+        return ()
+    return tuple(x for x in sections if authz.section_owner.get(x) and not same_login(authz.section_owner[x], login))
+
+
+def needs_acceptance(authz: Authz, login: str | None, sections: Sequence[str]) -> bool:
+    """False en una corrección cuyas partes son todas ajenas: no espera a que la acepten (D-74)."""
+    return not sections or len(foreign_sections(authz, login, sections)) < len(sections)
+
+
+class _Row(Protocol):
+    """Lo que ``busy_section`` lee de una tarea del tablero."""
+
+    @property
+    def number(self) -> int: ...
+    @property
+    def state(self) -> str: ...
+    @property
+    def owner(self) -> str | None: ...
+    @property
+    def sections(self) -> tuple[str, ...]: ...
+
+
+@dataclass(frozen=True)
+class Hold:
+    """Una parte en la que ya trabaja otra persona."""
+
+    section: str
+    tasks: tuple[int, ...]
+    claimed_by: str | None
+
+
+def busy_section(authz: Authz, number: int, login: str, sections: Iterable[str], rows: Iterable[_Row]) -> Hold | None:
+    """La primera parte de `sections` en la que trabaja otra persona (P6 de 04 §3; D-74), o None.
+
+    Una parte, una persona a la vez: cuentan las demás tareas vigentes, no las vencidas, que
+    declaran la parte y no son de `login`. Una sin dueño identificable (§1.6) no frena al dueño de
+    la parte. Sin correcciones, cada parte solo la reclama su dueño y no hay nada que comprobar.
+    """
+    if not authz.corrections:
+        return None
+    active = [r for r in rows if r.number != number and r.state in HOLDING and not same_login(r.owner, login)]
+    for sid in sections:
+        own = same_login(authz.section_owner.get(sid), login)
+        found = sorted((r for r in active if sid in r.sections and (r.owner is not None or not own)),
+                       key=lambda r: r.number)
+        if found:
+            return Hold(sid, tuple(r.number for r in found), found[0].owner)
+    return None
+
+
+def _sections_of(m: Marker) -> tuple[str, ...]:
+    """Las partes que declara un marcador `claim`."""
+    raw = m.data.get("sections", [])
+    return tuple(x for x in raw if isinstance(x, str)) if isinstance(raw, (list, tuple)) else ()
+
+
 def _claims(s: TaskSnapshot) -> list[Marker]:
     """Marcadores `claim` no anulados cuyo `login` es el autor del comentario."""
     ll = s.authz.lead_like()
     releases = [m for m in s.issue_markers if m.kind == "release"]
 
     def voided(c: Marker) -> bool:
+        # una corrección la libera también el dueño de una de sus partes ajenas (D-74)
+        owners = {s.authz.section_owner[x] for x in foreign_sections(s.authz, c.author, _sections_of(c))}
         return any(r.created_at > c.created_at
-                   and (same_login(r.author, c.author) or _in(r.author, ll)) for r in releases)
+                   and (same_login(r.author, c.author) or _in(r.author, ll | owners)) for r in releases)
 
     return [m for m in s.issue_markers if m.kind == "claim"
             and same_login(_str(m.data.get("login")), m.author) and not voided(m)]
@@ -312,8 +382,7 @@ def effective_sections(s: TaskSnapshot, owner: str | None) -> tuple[tuple[str, .
     if not mine:
         return s.sections, []  # sin marcador: `claim_without_marker`
     c = min(mine, key=lambda m: m.created_at)
-    raw = c.data.get("sections", [])
-    declared = {x for x in raw if isinstance(x, str)} if isinstance(raw, (list, tuple)) else set()
+    declared = set(_sections_of(c))
     an = [] if c.data.get("spec_hash") == s.spec_hash else ["spec_changed_after_claim"]
     return tuple(x for x in s.sections if x in declared), an
 
@@ -336,20 +405,32 @@ def last_submission_at(pr: Pull, owner: str | None) -> tuple[datetime, bool]:
     return min(_submitted_at(subs[-1]), subs[-1].updated_at), True
 
 
-def review_outcome(s: TaskSnapshot, pr: Pull, owner: str | None) -> tuple[str, bool, list[str]]:
-    ll = s.authz.lead_like()
-    candidates = ll | {s.authz.section_owner.get(x) for x in s.sections}
+def _latest_reviews(s: TaskSnapshot, pr: Pull, owner: str | None) -> list[Review]:
+    """La última revisión de cada revisor que cuenta: `lead`, `deputy` y los dueños de las partes."""
+    candidates = s.authz.lead_like() | {s.authz.section_owner.get(x) for x in s.sections}
     who = {x for x in candidates if x and not same_login(x, owner)}
     latest: dict[str, Review] = {}
     for r in pr.reviews:
         if _in(r.author, who) and r.state in _COUNTED_REVIEWS:
             latest[r.author.strip().casefold()] = r
+    return list(latest.values())
+
+
+def _approvals(s: TaskSnapshot, pr: Pull, owner: str | None) -> tuple[bool, tuple[str, ...]]:
+    """Si aprobó `lead` o `deputy` y los dueños de partes ajenas que faltan (R1 y R3 de 06 §3.2)."""
+    approvers = [r.author for r in _latest_reviews(s, pr, owner) if r.state == "APPROVED"]
+    owners = {s.authz.section_owner[x] for x in foreign_sections(s.authz, owner, effective_sections(s, owner)[0])}
+    pending = tuple(sorted((x for x in owners if not _in(x, approvers)), key=str.casefold))
+    return any(_in(x, s.authz.lead_like()) for x in approvers), pending
+
+
+def review_outcome(s: TaskSnapshot, pr: Pull, owner: str | None) -> tuple[str, bool, list[str]]:
     t_sub, via_core = last_submission_at(pr, owner)
     an = [] if via_core else ["submitted_outside_core"]
-    blocking = [r for r in latest.values()
+    blocking = [r for r in _latest_reviews(s, pr, owner)
                 if r.state == "CHANGES_REQUESTED" and r.submitted_at and r.submitted_at > t_sub]
-    approved = not blocking and any(r.state == "APPROVED" and _in(r.author, ll)
-                                    for r in latest.values())
+    staff, pending = _approvals(s, pr, owner)
+    approved = not blocking and staff and not pending
     return ("changes_requested" if blocking else "in_review"), approved, an
 
 
@@ -391,13 +472,15 @@ def derive_state(s: TaskSnapshot) -> Derived:
             an.append("open_pr_without_ref")
         return Derived("open", None, None, None, False, tuple(an), acc)
 
-    if "state:proposed" in s.labels:  # 4. con reclamo
-        an.append("ref_on_proposed")
-    elif acc is None:
-        an.append("missing_acceptance")
-    owner, source, oan = resolve_owner(s)
+    owner, source, oan = resolve_owner(s)  # 4. con reclamo
+    sections, san = effective_sections(s, owner)
+    if needs_acceptance(s.authz, owner, sections):
+        if "state:proposed" in s.labels:
+            an.append("ref_on_proposed")
+        elif acc is None:
+            an.append("missing_acceptance")
     an += oan
-    an += effective_sections(s, owner)[1]  # `spec_changed_after_claim`
+    an += san  # `spec_changed_after_claim`
     if owner is not None and not (len(s.assignees) == 1 and same_login(s.assignees[0], owner)):
         an.append("assignees_mismatch")
     if "flag:blocked" in s.labels and not blocked_ok(s, owner):
@@ -412,6 +495,7 @@ def derive_state(s: TaskSnapshot) -> Derived:
     pr = min(to_base, key=lambda p: p.created_at) if to_base else None
 
     approved = False
+    waiting: tuple[str, ...] = ()
     if pr is None or pr.draft:
         if pr is not None:
             an.append("draft_pr")
@@ -419,6 +503,8 @@ def derive_state(s: TaskSnapshot) -> Derived:
     else:
         base_state, approved, ran = review_outcome(s, pr, owner)
         an += ran
+        staff, pending = _approvals(s, pr, owner)
+        waiting = pending if staff and base_state == "in_review" else ()
     exp_ok = label_ok(s, "state:expired", ll)  # CI solo con marcador verificado
     if "state:expired" in s.labels and not exp_ok:
         an.append("unauthorized_label")
@@ -429,4 +515,4 @@ def derive_state(s: TaskSnapshot) -> Derived:
         state = base_state  # type: ignore[assignment]
         if exp_ok:
             an.append("stale_expired_label")
-    return Derived(state, owner, source, pr.number if pr else None, approved, tuple(an), acc)
+    return Derived(state, owner, source, pr.number if pr else None, approved, tuple(an), acc, waiting)

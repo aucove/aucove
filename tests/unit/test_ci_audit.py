@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from aucove import _meta
-from aucove.domain.checks import required_checks
+from aucove.domain.checks import OWNER_REVIEW, OWNER_REVIEW_WORKFLOW, required_checks
 from aucove.forge.base import NULL_SHA, ChangedFile
 from aucove.forge.fake import CI_LOGIN, FakeForge
 from aucove.ops import ci_audit as audit
@@ -74,7 +74,7 @@ def merged_pr(w: World, number: int, *, task: int, author: str, sha: str, files:
     for reviewer, state, submitted in reviews:
         f.seed_review(number, author=reviewer, state=state, commit_sha=head, submitted_at=submitted)  # type: ignore[arg-type]
     if checks is not None:
-        for name in required_checks("latex"):
+        for name in required_checks("latex", corrections=False):
             f.set_check(head, name=name, status="completed", conclusion=checks)
     return head
 
@@ -152,6 +152,22 @@ def test_without_approval_the_pr_is_marked_once(w: World) -> None:
     assert "se perdieron datos" in body  # y lo que perdió el commit, en el mismo comentario (REQ-TRACE-41)
     assert run(w, w.base_sha, sha)[0] == 0
     assert len(comments_with_marker(w.forge, 20)) == 1
+
+
+@pytest.mark.parametrize(("reviews", "verdict"), [
+    ([("ana", "APPROVED", at(-30))], "bypass"),
+    ([("ana", "APPROVED", at(-30)), ("carla", "APPROVED", at(-20))], "compliant"),
+])
+def test_a_correction_needs_the_owner_of_the_part(tmp_path: Path, reviews: list[tuple[str, str, datetime]],
+                                                  verdict: str) -> None:
+    """R3 (06 §3.2; 00-marco D-74): en ``advisory`` nada impide integrar sin ella, y la auditoría lo marca."""
+    w = new_world(tmp_path, extra_files={OWNER_REVIEW_WORKFLOW: "name: owner-review\n"})
+    w.task(12, author="dario", accepted=False, claimant="dario", sections=("methods",))
+    sha = traced_squash(w, {"sections/methods/x.tex": "% x\n"}, signer=("dario", "Darío Luna"))
+    head = merged_pr(w, 20, task=12, author="dario", sha=sha, files=["sections/methods/x.tex"], reviews=reviews)
+    w.forge.set_check(head, name=OWNER_REVIEW, status="completed", conclusion="success")
+    code, lines = run(w, w.base_sha, sha)
+    assert code == 0 and lines == [f"merge_audit={verdict} sha={sha} pr=20"]
 
 
 def test_an_approval_after_the_merge_does_not_count(w: World) -> None:

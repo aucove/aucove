@@ -230,6 +230,22 @@ def test_a_researcher_asks_the_lead_and_again_after_changes(tmp_path: Path) -> N
     assert second.ok and second.data["round"] == 2 and second.data["reviewers_requested"] == [LEAD]  # type: ignore[index]
 
 
+def test_a_correction_asks_the_owner_of_the_part(tmp_path: Path) -> None:
+    """00-marco D-74: el responsable corrige ``results``, de la investigadora, y su PR se lo dice y se lo pide."""
+    w = claimed(tmp_path, login=LEAD, sections=("results",), patch_roles=researcher_owns_results)
+    _edit(w, RESULTS, "La errata, corregida.")
+    assert w.run("save", login=LEAD, message="Corrige una errata", **AI).ok
+    result = _submit(w, summary="Corrijo una errata.", note={"done": "- La errata."})
+    assert result.ok, result.error
+    assert result.data["reviewers_requested"] == [RESEARCHER]  # type: ignore[index]  # no hay suplente a quien pedírsela
+    pr = w.forge.get_pull_request(result.data["pr"]["number"])  # type: ignore[index]
+    assert pr is not None and pr.requested_reviewers == (RESEARCHER,)
+    parts = pr.body.split("## Cambios por parte", 1)[1].split("\n## ", 1)[0]
+    assert f"también tiene que aprobar este PR: `results` (@{RESEARCHER})." in parts
+    checks = {c["check"]: c["status"] for c in result.data["checks"]}  # type: ignore[index]
+    assert checks["scope"] == "pass"
+
+
 def test_dry_run_plans_without_writing(world: World) -> None:
     head = world.repo.head()
     result = _submit(world, dry_run=True)

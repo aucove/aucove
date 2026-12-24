@@ -8,15 +8,21 @@ Pasos, en el orden de 05 §9.12:
    tarea; ``derive_state``. Si la tarea ya es del actor, es un reclamo repetido: saltan los
    pasos 2 a 5 y se reparan los reflejos (REQ-TASK-24). Si es de otra persona,
    ``E_CLAIM_ALREADY_CLAIMED``.
-2. ``preconditions``: P1 a P6 de 04 §3. Con P3, ``data.foreign_sections`` y ``data.options``.
+2. ``preconditions``: P1 a P6 de 04 §3. Con P3, ``data.foreign_sections`` y ``data.options``; con
+   P6, ``details.claimed_by`` y ``data.options``.
 3. ``claim_commit``: el commit vacío de reclamo, con el mensaje exacto de 04 §2.2 paso 4.
    Su padre es la base o, con un traspaso vigente al actor, la cabeza del archivo (04 §4.3).
 4. ``create_ref`` (canónico): la ref ``task/<n>`` en ``claim_sha``. Gana quien ve la ref en
    su propio ``claim_sha`` (REQ-TASK-20); tras un 201 se confirma con un GET (04 §2.3).
-5. ``recheck``: si el Issue se cerró o volvió a ``state:proposed``, se compensa borrando la
-   ref solo si un GET la confirma en ``claim_sha`` (REQ-OPS-26; en la web no se puede).
+5. ``recheck``: si el Issue se cerró o volvió a ``state:proposed``, o si otra persona apartó una de
+   las mismas partes mientras tanto (04 §2.3, REQ-TASK-84), se compensa borrando la ref solo si un
+   GET la confirma en ``claim_sha`` (REQ-OPS-26; en la web no se puede).
 6. ``assign`` y ``claim_comment`` (reflejos) y 7. ``renew`` (reflejo, si estaba vencida).
 8. ``checkout`` (local) y la caché de la tarea. 9. ``context``: el paquete de fase ``claim``.
+
+Una **corrección** (00-marco D-74) declara la parte de otra persona, en un proyecto que las admite.
+Si todas sus partes son ajenas, se reclama aunque la tarea siga ``proposed``; el comentario de
+reclamo menciona a los dueños, y ``data.foreign_sections`` dice de quién hace falta la aprobación.
 
 ``.claude/settings.local.json`` (07-hooks) lo regenera la ruta de hooks de H4; hasta
 entonces ``claim`` no lo toca.
@@ -25,30 +31,42 @@ entonces ``claim`` no lo toca.
 from __future__ import annotations
 
 import dataclasses
+import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from .. import _meta
 from ..domain.marked import TITLE_MAX, SanitizeTally, marked
 from ..domain.markers import replace_marker
-from ..domain.tasks import ACTIVE, derive_state
+from ..domain.tasks import ACTIVE, busy_section, derive_state, foreign_sections, needs_acceptance
 from ..domain.text import same_login
 from ..forge.base import ForgeError, RefAlreadyExists
 from ..i18n import LANGS, Translator, translator
 from .board import owner_and_sections, refresh, write_task_cache
 from .coordinator import Target, build_package, common_tasks, trim_package
 from .fit import envelope_size
+from .holds import busy_error
 from .result import OpError, Result, WarningObj, make_warning, ok
-from .snapshot import CI_ACTORS, TaskEvidence, authz_from_roles, collect_task, parse_markers, task_branch
+from .snapshot import (
+    CI_ACTORS,
+    TaskEvidence,
+    authz_from_base,
+    collect_task,
+    parse_markers,
+    read_task,
+    task_branch,
+    task_number,
+)
 from .steps import Steps
 from .workspace import checkout_task
 
 if TYPE_CHECKING:
     from ..config.base import BaseSnapshot
+    from ..domain.tasks import Authz, Derived, Hold
     from ..forge.base import Comment, ForgeAdapter
-    from .board import Board
+    from .board import Board, Fetched
     from .context import OpContext
 
 __all__ = ["BUDGET", "OP", "STEPS", "claim_message", "run"]
@@ -60,6 +78,9 @@ STEPS = (
     "assign", "claim_comment", "renew", "checkout", "context",
 )
 COUNTED = frozenset({"claimed", "changes_requested", "expired"})  # P4: in_review no cuenta
+# Dos reclamos a la vez sobre la misma parte: lo que se espera a que el otro se retire (REQ-TASK-84)
+RIVAL_POLLS = 5
+RIVAL_WAIT_S = 1.0
 
 
 def claim_message(number: int) -> str:
@@ -69,6 +90,10 @@ def claim_message(number: int) -> str:
 
 def _iso(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _sleep(seconds: float) -> None:
+    time.sleep(seconds)  # las pruebas lo reemplazan
 
 
 def _check_input(task: object, checkout: object, fresh: object) -> int:
@@ -115,6 +140,7 @@ def _preconditions(
     ev: TaskEvidence,
     board: Board,
     snap: BaseSnapshot,
+    authz: Authz,
     me: str,
     *,
     now: datetime,
@@ -135,7 +161,7 @@ def _preconditions(
     if unknown:
         raise OpError("E_VALIDATION_UNKNOWN_SECTION", details={"sections": unknown})
     foreign = [{"section": s, "owner": owners[s]} for s in declared if not same_login(owners[s], me)]
-    if foreign:  # P3, también para el lead
+    if foreign and not snap.corrections:  # P3, también para el lead
         options = ["split"]
         if len(foreign) == len(declared):
             options.append("owner_claims")
@@ -150,19 +176,45 @@ def _preconditions(
     handoff = _handoff(ev, snap, now)
     if handoff is not None and not same_login(me, str(handoff["handoff_to"])) and not same_login(me, roles.lead):
         raise OpError("E_CLAIM_RESERVED", details={"handoff_to": handoff["handoff_to"], "until": handoff["until"]})
+    busy = busy_section(authz, n, me, declared, board.tasks)
+    if busy is not None:  # P6: una parte, una persona a la vez
+        raise busy_error(busy, authz, me)
     exclusive = cfg.limits.get("exclusive_sections", False) is True
     for sid in declared:
         others = sorted(r.number for r in board.tasks
                         if r.number != n and r.state in ACTIVE and sid in r.sections)
         if not others:
             continue
-        if exclusive:  # P6
+        if exclusive:  # P6 con exclusive_sections: tampoco otra tarea de la misma persona
             raise OpError("E_CLAIM_SECTION_BUSY", details={"section": sid, "tasks": others})
         same_owner = sorted(r.number for r in board.tasks
                             if r.number in others and same_login(r.owner, me))
         if same_owner:  # REQ-TASK-30
             warnings.append(make_warning("W_CLAIM_SECTION_SHARED", t, details={"section": sid, "tasks": same_owner}))
     return handoff
+
+
+def _not_open(state: str, sections: Sequence[str], authz: Authz, me: str) -> dict[str, object]:
+    """``details`` de una tarea que no se puede reclamar. A una corrección que además toca partes
+    propias le falta la aceptación (D-74): ``own_sections`` dice cuáles."""
+    if state != "proposed" or not foreign_sections(authz, me, sections):
+        return {"state": state}
+    return {"state": state, "own_sections": [s for s in sections if same_login(authz.section_owner.get(s), me)]}
+
+
+def _still_free(ev: TaskEvidence, derived: Derived, held: Sequence[str], board: Board, authz: Authz, me: str) -> None:
+    """Las precondiciones que un reclamo repetido vuelve a pasar (REQ-TASK-85).
+
+    P6, porque uno vencido ya no apartaba sus partes y uno simultáneo de la web no se pudo compensar
+    (REQ-TASK-84). Y la aceptación, si el Issue declara ahora una parte propia que no estaba entre
+    las que apartó, ``held``.
+    """
+    declared = ev.body.sections
+    if derived.accepted_by is None and needs_acceptance(authz, me, declared) and not needs_acceptance(authz, me, held):
+        raise OpError("E_STATE_INVALID_TRANSITION", details=_not_open("proposed", declared, authz, me))
+    busy = busy_section(authz, ev.issue.number, me, declared, board.tasks)
+    if busy is not None:
+        raise busy_error(busy, authz, me)
 
 
 # -- pasos con efectos -----------------------------------------------------------------------
@@ -217,12 +269,68 @@ def _create_ref(
     return True
 
 
-def _recheck(forge: ForgeAdapter, steps: Steps, number: int, claim_sha: str, *, web: bool) -> None:
-    """Paso 6 de 04 §2.2: si la tarea dejó de ser reclamable, compensa (REQ-OPS-26)."""
+def _gone(forge: ForgeAdapter, number: int) -> bool:
+    """Si la ref de ``task/<number>`` desaparece en unos segundos: su reclamo se retiró."""
+    for attempt in range(RIVAL_POLLS):
+        if attempt:
+            _sleep(RIVAL_WAIT_S)
+        if forge.get_ref(task_branch(number)) is None:
+            return True
+    return False
+
+
+def _rival(forge: ForgeAdapter, authz: Authz, number: int, me: str, sections: Sequence[str],
+           known: Collection[int], *, base: str) -> Hold | None:
+    """Otra persona apartó una de las mismas partes durante este reclamo (04 §2.3, REQ-TASK-84).
+
+    ``known`` son las tareas con ref cuando se comprobó P6. Cada reclamo crea su ref antes de mirar
+    las demás, así que al menos uno de los dos ve al otro. Queda el de número menor: el mayor se
+    retira enseguida, y el menor espera a que desaparezca; si no, el otro terminó sin verlo, y se
+    retira este. Nunca quedan dos.
+
+    Justo después de escribir, GitHub a veces responde todavía con las refs de antes (CT-REF-04): si
+    la lista no trae la de este reclamo, se pide otra vez.
+    """
+    for attempt in range(RIVAL_POLLS):
+        if attempt:
+            _sleep(RIVAL_WAIT_S)
+        found = {task_number(r.branch) for r in forge.list_refs("task/")}
+        if number in found:
+            break
+    for other in sorted(m for m in found if m is not None and m != number and m not in known):
+        ev = read_task(forge, other, authz, base_branch=base)
+        if ev is None:
+            continue
+        derived = derive_state(ev.snapshot)
+        owner, parts = owner_and_sections(ev.snapshot, derived)
+        row = _RivalRow(other, derived.state, owner, parts)
+        busy = busy_section(authz, number, me, sections, [row])
+        if busy is not None and (other < number or not _gone(forge, other)):
+            return busy
+    return None
+
+
+@dataclasses.dataclass(frozen=True)
+class _RivalRow:
+    """Una tarea reclamada durante este reclamo, como la lee ``busy_section``."""
+
+    number: int
+    state: str
+    owner: str | None
+    sections: tuple[str, ...]
+
+
+def _recheck(forge: ForgeAdapter, steps: Steps, number: int, claim_sha: str, *, web: bool, unaccepted: bool,
+             rival: Callable[[], Hold | None], authz: Authz, me: str) -> None:
+    """Paso 6 de 04 §2.2: si la tarea dejó de ser reclamable, o la parte, de estar libre, compensa
+    (REQ-OPS-26). Con ``unaccepted``, una corrección que no espera la aceptación (D-74)."""
     issue = forge.get_issue(number)
     proposed = issue is not None and any(x.lower() == "state:proposed" for x in issue.labels)
-    if issue is not None and issue.state == "open" and not proposed:
-        return
+    busy: Hold | None = None
+    if issue is not None and issue.state == "open" and (unaccepted or not proposed):
+        busy = rival()
+        if busy is None:
+            return
     compensated = False
     if not web:  # en la web, borrar la rama da 403 (REQ-TASK-22)
         branch = task_branch(number)
@@ -231,6 +339,8 @@ def _recheck(forge: ForgeAdapter, steps: Steps, number: int, claim_sha: str, *, 
             forge.delete_ref(branch)
             compensated = True
             steps.compensated("create_ref")
+    if busy is not None:
+        raise busy_error(busy, authz, me, compensated=compensated)
     raise OpError("E_STATE_INVALID_TRANSITION",
                   details={"reason": "changed_during_claim", "compensated": compensated})
 
@@ -253,8 +363,12 @@ def _claim_comment(
     me: str,
     data: Mapping[str, object],
     lang: Translator,
+    foreign: Mapping[str, str],
 ) -> None:
-    """Crea o actualiza en su sitio el comentario de reclamo (REQ-TASK-13)."""
+    """Crea o actualiza en su sitio el comentario de reclamo (REQ-TASK-13).
+
+    El de una corrección menciona a los dueños de sus partes ajenas, ``foreign`` (REQ-TASK-86).
+    """
     n = ev.issue.number
     own = _own_claim_comment(ev.comments, me)
     if own is not None:
@@ -263,6 +377,10 @@ def _claim_comment(
             forge.update_comment(own.id, body)
         return
     visible = lang("tasks.claim.comment", task=n, login=me, sections=", ".join(ev.body.sections) or "-")
+    if foreign:
+        visible += "\n\n" + lang("tasks.claim.correction", task=n, login=me, name=_meta.NAME,
+                                 parts=", ".join(f"`{s}`" for s in foreign),
+                                 mentions=" ".join(f"@{x}" for x in dict.fromkeys(foreign.values())))
     forge.create_comment(n, replace_marker(visible, "claim", data), op_id=f"claim-{n}-{str(data['claim_sha'])[:16]}")
 
 
@@ -295,7 +413,7 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         caps = None
     # Sesión web de Claude Code (08 §8): ahí no se puede borrar una rama (REQ-TASK-22).
     web = ctx.inv.env.get("CLAUDE_CODE_REMOTE") == "true"
-    authz = authz_from_roles(roles, ci_actors=CI_ACTORS)
+    authz = authz_from_base(snap, ci_actors=CI_ACTORS)
     lang = translator(cfg.language) if cfg.language in LANGS else t
     base = cfg.base_branch
     branch = task_branch(n)
@@ -305,29 +423,38 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         return collect_task(forge, n, authz, base_branch=base,
                             default_branch=caps.default_branch if caps is not None else None)
 
-    def read() -> tuple[Board, TaskEvidence]:
-        fetched = refresh(forge, cfg=cfg, roles=roles, store=store, now=now)
+    def read() -> tuple[Fetched, TaskEvidence]:
+        fetched = refresh(forge, snap=snap, store=store, now=now)
         prefetch = fetched.prefetch(n)
         ev = collect_task(forge, n, authz, base_branch=base, prefetch=prefetch,
                           default_branch=caps.default_branch if caps is not None else None) if prefetch else collect()
         if ev is None:
             raise OpError("E_STATE_NOT_A_TASK", details={"task": n})
-        return fetched.board, ev
+        return fetched, ev
 
-    board, ev = steps.run("read_task", read)
+    fetched, ev = steps.run("read_task", read)
+    board = fetched.board
     derived = derive_state(ev.snapshot)
     if derived.anomalies:
         warnings.append(make_warning("W_STATE_ANOMALY", t, details={"task": n, "anomalies": list(derived.anomalies)}))
     repeated = derived.state in ACTIVE and same_login(derived.owner, me)
     if derived.state in ACTIVE and not repeated:
         raise steps.failure("preconditions", "E_CLAIM_ALREADY_CLAIMED", details={"owner": derived.owner})
-    if not repeated and derived.state != "open":
-        raise steps.failure("preconditions", "E_STATE_INVALID_TRANSITION", details={"state": derived.state})
+    # D-74: una corrección cuyas partes son todas ajenas no espera a que la acepten
+    unaccepted = derived.state == "proposed" and not needs_acceptance(authz, me, ev.body.sections)
+    if not repeated and derived.state != "open" and not unaccepted:
+        raise steps.failure("preconditions", "E_STATE_INVALID_TRANSITION",
+                            details=_not_open(derived.state, ev.body.sections, authz, me))
 
     previous = _marker_data(ev, me)
     created = False
     if repeated:
-        for step in ("preconditions", "claim_commit", "create_ref", "recheck"):
+        if snap.corrections:
+            held = owner_and_sections(ev.snapshot, derived)[1]
+            steps.run("preconditions", lambda: _still_free(ev, derived, held, board, authz, me))
+        else:
+            steps.skip("preconditions", "already_claimed")
+        for step in ("claim_commit", "create_ref", "recheck"):
             steps.skip(step, "already_claimed")
         claim_sha = ev.snapshot.ref.claim_commit_sha if ev.snapshot.ref is not None else None
         if not claim_sha and previous is not None and isinstance(previous.get("claim_sha"), str):
@@ -335,7 +462,7 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         base_sha = previous.get("base_sha") if previous is not None else None
     else:
         handoff = steps.run("preconditions",
-                            lambda: _preconditions(ev, board, snap, me, now=now, t=t, warnings=warnings))
+                            lambda: _preconditions(ev, board, snap, authz, me, now=now, t=t, warnings=warnings))
         if steps.dry_run:
             return _dry_run(steps, n, me, wanted=bool(checkout), expired=False, warnings=warnings, lang=lang)
 
@@ -346,7 +473,13 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         claim_sha, base_sha = steps.run("claim_commit", make_commit)
         created = steps.run("create_ref", lambda: _create_ref(forge, ev, str(claim_sha), me, recollect=collect))
         if created:
-            steps.run("recheck", lambda: _recheck(forge, steps, n, str(claim_sha), web=web))
+            def rival() -> Hold | None:
+                if not snap.corrections:  # cada parte solo la reclama su dueño: no hay con quién chocar
+                    return None
+                return _rival(forge, authz, n, me, ev.body.sections, fetched.refs.keys(), base=base)
+
+            steps.run("recheck", lambda: _recheck(forge, steps, n, str(claim_sha), web=web, unaccepted=unaccepted,
+                                                   rival=rival, authz=authz, me=me))
         else:  # la ref ya era del actor: un reclamo repetido que ganó otra invocación suya
             steps.skip("recheck", "already_claimed")
             again = collect()
@@ -370,8 +503,12 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         "claimed_at": previous.get("claimed_at") if previous is not None and repeated else _iso(now),
         "renewed_at": _iso(now) if expired else (previous.get("renewed_at") if previous is not None else None),
     }
+    # Partes efectivas (04 §3): las del marcador ∩ las del Issue en un reclamo repetido; en uno nuevo,
+    # las declaradas, que ya pasaron P3.
+    sections = owner_and_sections(ev.snapshot, derived)[1] if repeated else tuple(ev.body.sections)
+    foreign = {s: authz.section_owner[s] for s in foreign_sections(authz, me, sections)}
     steps.reflect("assign", lambda: _assign(forge, n, me))
-    steps.reflect("claim_comment", lambda: _claim_comment(forge, ev, me, marker, lang))
+    steps.reflect("claim_comment", lambda: _claim_comment(forge, ev, me, marker, lang, foreign))
     if expired:
         steps.reflect("renew", lambda: forge.remove_label(n, "state:expired"))
     else:
@@ -382,9 +519,6 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         state = derive_state(dataclasses.replace(ev.snapshot, labels=labels)).state
     else:
         state = derived.state if repeated else "claimed"
-    # Partes efectivas (04 §3): las del marcador ∩ las del Issue en un reclamo repetido; en
-    # uno nuevo, las declaradas, que P3 ya comprobó que son del actor.
-    sections = owner_and_sections(ev.snapshot, derived)[1] if repeated else tuple(ev.body.sections)
     done = steps.run("checkout", lambda: checkout_task(ctx, ctx.git(), n, wanted=bool(checkout)))
     if not done.done:
         warnings.append(make_warning("W_STATE_CHECKOUT_SKIPPED", t, details={"reason": done.reason}))
@@ -418,6 +552,8 @@ def run(ctx: OpContext, *, task: object, checkout: object = True, fresh: object 
         "context": package,
         "next": ["record-assessment"],
     }
+    if foreign:  # una corrección: de quién hace falta la aprobación
+        data["foreign_sections"] = [{"section": s, "owner": o} for s, o in foreign.items()]
     sanitized = tally.details()
     if sanitized is not None:
         warnings.append(make_warning("W_VALIDATION_UNTRUSTED_SANITIZED", t, details=sanitized))

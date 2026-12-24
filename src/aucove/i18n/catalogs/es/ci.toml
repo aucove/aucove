@@ -17,6 +17,7 @@ comment = "Publica o actualiza el comentario único del CI en el PR y escribe el
 base-report = "Reporte posterior a la integración en la base."
 seal = "Sella la cabeza de un PR de tarea o un push a la base y deja el registro de evidencia."
 editor-review = "Decide si el PR tiene la aprobación del editor del artículo y publica el check en su cabeza."
+owner-review = "Decide si el PR tiene la aprobación del dueño de cada parte ajena que toca, y la del editor del artículo con LaTeX, y publica los checks en su cabeza."
 audit = "Audita cómo entró cada commit de un push a la base y marca con `flag:bypass` lo que no cumple la matriz."
 
 [ci.plan]
@@ -274,18 +275,39 @@ env_invalid = "Faltan o no son válidas estas variables de Actions: {names}."
 no_branch = "No se conoce la rama base: se sella desde el árbol vacío."
 internal = "Error interno al sellar ({type})."
 
-# ci editor-review (09-ci §4.5; 00-marco D-56): el texto del check run y del resumen del job.
-[ci.editor_review]
+# Los checks que se publican por la API sobre la cabeza del PR (09-ci §4.5): el texto del check run y
+# del resumen del job. Lo común a `ci owner-review` y `ci editor-review`.
+[ci.check]
 arg_pr = "Número del PR que se evalúa."
 arg_policy = "Checkout de la rama por defecto con la política (`project.yaml` y `roles.yaml`)."
 arg_summary = "Archivo del resumen del job (`GITHUB_STEP_SUMMARY`)."
 headline = "**{check}** en la cabeza `{sha}`: {verdict}"
 not_open = "El PR #{pr} no está abierto: no se evalúa."
+other_base = "El PR #{pr} va hacia `{base}` y no hacia `{expected}`: no se evalúa."
 pr_unavailable = "No se pudo leer el PR #{pr} (`{code}`): el check no se publicó."
 publish_failed = "No se pudo publicar el check `{check}` (`{code}`)."
 summary_failed = "No se pudo escribir el resumen del job: {path}"
 done = "{check} en `{sha}`: `{conclusion}` (`{reason}`)."
 
+[ci.check.reason]
+policy_unavailable = "no se pudo leer la política de la base (`{code}`); el check falla cerrado."
+forge_error = "la forja respondió con un error (`{code}`); el check falla cerrado."
+internal = "error interno (`{code}`); el check falla cerrado."
+
+# ci owner-review: el dueño de cada parte ajena que toca el PR (00-marco D-74).
+[ci.owner_review.reason]
+individual = "proyecto individual (`mode: individual`), sin aprobaciones."
+no_foreign = "el PR no toca partes de otras personas."
+too_many_files = "el PR tiene {limit} archivos o más, el tope de la API de GitHub, y no se puede saber qué partes toca."
+approved = "cabeza aprobada por {owners}. Partes que corrige: {parts}."
+changes_requested = "cambios pedidos por {owners}. Partes que corrige: {parts}."
+missing = "falta la aprobación de {owners} sobre esta cabeza. Partes que corrige: {parts}."
+
+[ci.owner_review.hint]
+missing = "Se aprueba desde la página del PR o con `{cli}`. Un push nuevo pide otra aprobación."
+changes_requested = "Atiende los cambios y pide otra revisión a {owners}."
+
+# ci editor-review: el editor del artículo (00-marco D-56).
 [ci.editor_review.reason]
 individual = "proyecto individual (`mode: individual`), sin aprobaciones."
 format_none = "sin manuscrito (`format: none`), no hay editor del artículo."
@@ -295,9 +317,6 @@ no_latex = "el PR no toca el LaTeX."
 approved = "@{editor}, el editor del artículo, aprobó esta cabeza."
 changes_requested = "@{editor}, el editor del artículo, pidió cambios."
 missing = "falta la aprobación de @{editor}, el editor del artículo, sobre esta cabeza."
-policy_unavailable = "no se pudo leer la política de la base (`{code}`); el check falla cerrado."
-forge_error = "la forja respondió con un error (`{code}`); el check falla cerrado."
-internal = "error interno (`{code}`); el check falla cerrado."
 
 [ci.editor_review.hint]
 missing = "El editor aprueba desde la página del PR o con `{cli}`. Un push nuevo pide otra aprobación."

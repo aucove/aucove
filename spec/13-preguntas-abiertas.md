@@ -20,7 +20,7 @@ Cada entrada consolidada lleva un identificador `PA-<n>`, que solo vale dentro d
 
 ## 2. Resumen
 
-Hay 96 entradas abiertas, ninguna bloqueante, que reúnen 106 preguntas `Q-*` de los capítulos 01 a 12.
+Hay 95 entradas abiertas, ninguna bloqueante, que reúnen 105 preguntas `Q-*` de los capítulos 01 a 12.
 
 ---
 
@@ -59,9 +59,8 @@ En cada tabla, la columna "¿Bloquea?" da el motivo en una línea.
 | PA | IDs (capítulo) | Pregunta | ¿Bloquea? | Decide | Recomendación |
 |---|---|---|---|---|---|
 | PA-22 | Q-PERM-1 (06) | ¿Se exige la rama al día (`strict_required_status_checks_policy: true`) después del piloto? | No: es para después del piloto | Usuario | Mantener `false` en el piloto y decidir con los datos de CMP-7 (roturas de la base). |
-| PA-23 | Q-PERM-2, Q-PERM-9 (06) | ¿Se listan los dueños de sección en `CODEOWNERS`? ¿Molesta al suplente recibir una petición de revisión en cada PR por `* @lead @deputy`? | No: v0.1 no tiene secciones ajenas (DC-01) y la línea única da la garantía nativa | Usuario, con datos del piloto | No agregar dueños a `CODEOWNERS`. Medir la molestia en el piloto; si es alta, que el suplente ajuste sus notificaciones de GitHub. |
+| PA-23 | Q-PERM-2, Q-PERM-9 (06) | ¿Se listan los dueños de sección en `CODEOWNERS`? ¿Molesta al suplente recibir una petición de revisión en cada PR por `* @lead @deputy`? | No: la aprobación del dueño de una parte que corrige otra persona la exige `aucove/owner-review` (00-marco D-74), y la línea única da la garantía nativa de `lead` y `deputy` | Usuario, con datos del piloto | No agregar dueños a `CODEOWNERS`. Medir la molestia en el piloto; si es alta, que el suplente ajuste sus notificaciones de GitHub. |
 | PA-24 | Q-PERM-3 (06) | ¿Deben las tareas del `lead` declarar también los archivos `lead` que tocan, para detectar traslapes? | No: D-19 enmendada permite no declararlos | Equipo técnico | No exigirlo en v0.1; reconsiderarlo si el piloto muestra traslapes no detectados en archivos `lead`. |
-| PA-25 | Q-TASK-4 (04) | ¿Hacen falta permisos concedidos por tarea (sección ajena con permiso del dueño y doble aprobación) en una fase posterior? | No: reservado; en v0.1 ninguna tarea toca secciones ajenas (DC-01) | Usuario | Dividir tareas en v0.1 y reevaluar con los datos del piloto. En v0.1, una sección con varios autores se divide en subpartes (00-marco D-55). |
 | PA-26 | Q-PERM-4, Q-CI-2 (06, 09) | ¿Se implementa el flujo por forks del perfil `advisory` en v0.2? | No: `scope` rechaza los forks en v0.1 | Usuario | Solo si el piloto tiene grupos en `advisory` que lo necesiten; sus costos están en 06 §5. |
 | PA-27 | Q-PERM-5 (06) | ¿Una cuenta de máquina por persona para las sesiones de agente eliminaría el riesgo residual de 06 §6? ¿La permiten los términos de GitHub y de los proveedores? | No: el riesgo está documentado y el CI hace cumplir las reglas | Usuario, con consulta legal | No en v0.1. Revisar los términos antes de proponerlo en v0.2. |
 | PA-28 | Q-TASK-3 (04) | ¿Se aceptan de forma automática las tareas propuestas por quien es dueño de todas sus secciones? | No: choca con D-09; la aceptación manual funciona | Usuario | Mantener la aceptación humana en v0.1 y medir su fricción en el piloto. |

@@ -9,7 +9,8 @@ REQ-TASK-78). ``--handoff`` solo existe en la CLI y solo lo usa el ``lead``
 Pasos, en el orden de 05 §9.13:
 
 1. ``preflight``: ``derive_state`` con lecturas acotadas (``snapshot.read_task``). La tarea
-   está en ``ACTIVE`` y el actor es el dueño o el ``lead``; si no, ``E_CLAIM_NOT_HELD``. Si
+   está en ``ACTIVE`` y el actor es el dueño, el ``lead`` o, en una corrección, el dueño de una de
+   sus partes ajenas (00-marco D-74); si no, ``E_CLAIM_NOT_HELD``. Si
    ya está ``open``, termina con ``changed:false`` y completa los reflejos que una
    liberación anterior dejó a medias (asignados, ``state:expired`` y el comentario).
 2. ``save_local``: si el actor es el dueño, está en ``task/<n>`` y hay cambios, ``save`` con
@@ -33,14 +34,14 @@ from datetime import timezone
 from typing import TYPE_CHECKING
 
 from ..domain.markers import replace_marker
-from ..domain.tasks import ACTIVE, derive_state
+from ..domain.tasks import ACTIVE, derive_state, foreign_sections
 from ..domain.text import same_login
 from ..forge.base import RefAlreadyExists
 from ..i18n import LANGS, translator
 from .board import owner_and_sections, write_task_cache
 from .result import OpError, Result, WarningObj, make_warning, ok
 from .save import Work, changes, is_staff, save_and_push
-from .snapshot import CI_ACTORS, TaskEvidence, authz_from_roles, claim_subject, read_task, task_branch
+from .snapshot import CI_ACTORS, TaskEvidence, authz_from_base, claim_subject, read_task, task_branch
 from .steps import Steps
 from .workspace import dirty, merge_in_progress
 
@@ -240,7 +241,7 @@ def run(ctx: OpContext, *, task: object = None, reason: object = None, handoff: 
     steps = Steps(ctx, OP, STEPS)
 
     def read() -> TaskEvidence:
-        ev = read_task(forge, n, authz_from_roles(roles, ci_actors=CI_ACTORS), base_branch=base)
+        ev = read_task(forge, n, authz_from_base(snap, ci_actors=CI_ACTORS), base_branch=base)
         if ev is None:
             raise OpError("E_STATE_NOT_A_TASK", details={"task": n})
         return ev
@@ -259,7 +260,10 @@ def run(ctx: OpContext, *, task: object = None, reason: object = None, handoff: 
     mine = owner is not None and same_login(owner, me)
     if derived.state not in ACTIVE:
         raise steps.failure("preflight", "E_CLAIM_NOT_HELD", details={"task": n, "state": derived.state})
-    if not (mine or is_lead):
+    authz = ev.snapshot.authz
+    parts = foreign_sections(authz, owner, owner_and_sections(ev.snapshot, derived)[1])
+    owns_part = any(same_login(authz.section_owner[s], me) for s in parts)  # la dueña de lo que se corrige (D-74)
+    if not (mine or is_lead or owns_part):
         raise steps.failure("preflight", "E_CLAIM_NOT_HELD", details={"task": n, "owner": owner})
     git = ctx.git()
     on_task = mine and git.current_branch() == branch

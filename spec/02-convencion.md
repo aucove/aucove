@@ -107,7 +107,7 @@ Las líneas obligatorias de `.gitignore` y `.gitattributes` (§9) no cambian con
 
 ## 3. Clases de ruta
 
-Las seis clases y su significado son las de 00-marco §5.2. Aquí se fija **cómo se decide la clase de una ruta**; qué puede hacer cada actor con cada clase lo define 06-permisos. Una tarea solo toca sus secciones propias declaradas, su nota, archivos nuevos de decisión y, si la reclamó `lead` o `deputy`, rutas `lead` (D-19, REQ-TASK-27).
+Las seis clases y su significado son las de 00-marco §5.2. Aquí se fija **cómo se decide la clase de una ruta**; qué puede hacer cada actor con cada clase lo define 06-permisos. Una tarea solo toca las secciones que declara (propias o, en una corrección, de otra persona; 00-marco D-74), su nota, archivos nuevos de decisión y, si la reclamó `lead` o `deputy`, rutas `lead` (D-19, REQ-TASK-27).
 
 ### 3.1 Forma canónica
 
@@ -675,14 +675,15 @@ Reglas de este proyecto para cualquier agente de IA. Las mantiene el responsable
 ## 3. Cómo trabajar
 - Guarda, actualiza y entrega con `aucove save`, `update` y `submit` (o sus herramientas MCP). No uses git directamente para ramas, commits, push ni PR.
 - Antes de crear o editar un archivo, comprueba con `aucove check-path <ruta>` o `check_path`. Si la respuesta es no, no busques otro camino: explica a la persona qué hacer.
-- Tus permisos son los de la persona que te usa. Si es la responsable o el editor del artículo, edita sus archivos solo cuando te lo pida en esta sesión. El editor no edita las partes de otros: redacta los cambios que pedirá a cada dueño.
+- Tus permisos son los de la persona que te usa. Si es la responsable o el editor del artículo, edita sus archivos solo cuando te lo pida en esta sesión. Si es el editor, redacta los cambios que pedirá a cada dueño.
+- La parte de otra persona se corrige solo si tu persona lo pide. Propón una tarea que declare esa parte y reclámala, sin esperar a que la acepten: su dueño aprobará el PR. Si alguien ya trabaja ahí, dile quién es y ofrécele dejarlo anotado en esa tarea (`propose_task` con `note_in`).
 - Cambia solo las líneas necesarias. No reajustes ni reescribas párrafos que nadie pidió cambiar.
 - No crees archivos temporales dentro del repositorio.
 - Al entregar, redacta el resumen de la sesión y pásalo a `submit` (`note`); no edites `memory/notes/` a mano.
 
 ## 4. Reglas de escritura
 - Una oración por línea; párrafos separados por una línea en blanco.
-- Escribe solo en tu carpeta `sections/<section-id>/`. Si `project.yaml` dice `format: latex`, las rutas de `\input` e `\includegraphics` empiezan con `../sections/<section-id>/`.
+- Escribe solo en las carpetas `sections/<section-id>/` de tu tarea. Si `project.yaml` dice `format: latex`, las rutas de `\input` e `\includegraphics` empiezan con `../sections/<section-id>/`.
 - Con LaTeX, tu parte no lleva `\section`: el título de la sección y su etiqueta los pone el editor en `tex/outline/`. Usa `\subsection` y niveles menores, con etiquetas `sec:<section-id>:<nombre>`, `fig:…`, `tab:…`, `eq:…`.
 - No definas macros ni cargues paquetes. Si necesitas una macro, escribe la forma explícita y proponla en el PR.
 - Citas: solo claves del grupo de Zotero. Si falta una, la persona la agrega en Zotero y pega la exportación Better BibLaTeX en `pending.bib` de su parte (solo con LaTeX). Nunca escribas una entrada de memoria ni inventes una clave.
@@ -690,7 +691,8 @@ Reglas de este proyecto para cualquier agente de IA. Las mantiene el responsable
 
 ## 5. Nunca
 - Nunca apruebes, pidas cambios, aceptes o canceles tareas, ni integres PR: son operaciones solo humanas.
-- Nunca edites otra parte, `roles.yaml`, `plan.md` ni `project.yaml`, salvo que tu persona sea la responsable y lo pida.
+- Nunca edites una parte que tu tarea no declara.
+- Nunca edites `roles.yaml`, `plan.md` ni `project.yaml`, salvo que tu persona sea la responsable y lo pida.
 - Nunca edites `tex/main.tex`, `tex/preamble.tex`, `tex/notation.tex`, `tex/outline/`, `tex/guide.md` ni `bib/references.bib`, salvo que tu persona sea el editor del artículo y lo pida. Si `roles.yaml` no declara editor, lo es la responsable.
 - Nunca leas, copies ni pegues aperturas (`openings.json`), sales ni registros de `.aucove/evidence/`.
 - Nunca edites `.claude/`, `.github/`, `.mcp.json`, `.latexmkrc`, `.devcontainer/` ni `.aucove/`, ni desactives hooks o checks.

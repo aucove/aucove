@@ -10,7 +10,15 @@ import re
 import pytest
 
 from aucove import _meta
-from aucove.domain.checks import BUILD, EDITOR_REVIEW, VALIDATE, required_checks
+from aucove.domain.checks import (
+    BUILD,
+    EDITOR_REVIEW,
+    EDITOR_REVIEW_WORKFLOW,
+    OWNER_REVIEW,
+    OWNER_REVIEW_WORKFLOW,
+    VALIDATE,
+    required_checks,
+)
 from aucove.forge.base import ActionsPolicy
 from aucove.i18n import translator
 from aucove.ops import init as init_op
@@ -22,15 +30,19 @@ CHECKOUT = "actions/checkout@" + "b" * 40
 
 def test_required_checks_are_the_template_jobs() -> None:
     """REQ-PERM-34: una sola constante; los workflows publican esos nombres: build y validate son
-    jobs, y editor-review lo publica por la API el job evaluate de editor-review.yml (REQ-CI-59)."""
-    assert required_checks("none") == (BUILD, VALIDATE) and required_checks("latex")[-1] == EDITOR_REVIEW
-    render = load_tool("render_template").render_files
-    rendered = render("en", fmt="latex")
-    names = {m.group(1) for rel, data in rendered.items() if rel.startswith(".github/workflows/")
-             for m in re.finditer(r"^    name: (\S+)$", data.decode("utf-8"), re.M)}
-    assert {BUILD, VALIDATE} <= names and EDITOR_REVIEW not in names
-    assert f"{_meta.NAME} ci editor-review " in rendered[".github/workflows/editor-review.yml"].decode("utf-8")
-    assert ".github/workflows/editor-review.yml" not in render("en", fmt="none")
+    jobs, y los de las aprobaciones los publica por la API el job evaluate de owner-review.yml
+    (REQ-CI-59), que está en los dos formatos (00-marco D-74)."""
+    assert required_checks("none", corrections=False) == (BUILD, VALIDATE)
+    assert required_checks("none", corrections=True) == (BUILD, VALIDATE, OWNER_REVIEW)
+    assert required_checks("latex", corrections=False) == (BUILD, VALIDATE, EDITOR_REVIEW)
+    assert required_checks("latex", corrections=True) == (BUILD, VALIDATE, EDITOR_REVIEW, OWNER_REVIEW)
+    for fmt in ("latex", "none"):
+        rendered = load_tool("render_template").render_files("en", fmt=fmt)
+        names = {m.group(1) for rel, data in rendered.items() if rel.startswith(".github/workflows/")
+                 for m in re.finditer(r"^    name: (\S+)$", data.decode("utf-8"), re.M)}
+        assert {BUILD, VALIDATE} <= names and not names & {EDITOR_REVIEW, OWNER_REVIEW}
+        assert f"{_meta.NAME} ci owner-review " in rendered[OWNER_REVIEW_WORKFLOW].decode("utf-8")
+        assert EDITOR_REVIEW_WORKFLOW not in rendered
 
 
 def test_labels_follow_the_spec_table() -> None:
@@ -82,7 +94,7 @@ def test_actions_restriction(org: ActionsPolicy | None, repo: ActionsPolicy | No
 
 
 def test_covers_ignores_what_the_forge_adds() -> None:
-    desired = init_op.base_ruleset("main", checks=required_checks("none"), individual=False, bypass_id=None)
+    desired = init_op.base_ruleset("main", checks=required_checks("none", corrections=False), individual=False, bypass_id=None)
     current = {**desired, "id": 7, "source": "lab-x/estudio",
                "rules": [{**r, "parameters": {**r.get("parameters", {}), "extra": 1}} if "parameters" in r else r
                          for r in reversed(desired["rules"])]}
@@ -92,7 +104,7 @@ def test_covers_ignores_what_the_forge_adds() -> None:
 
 
 def test_missing_rules() -> None:
-    checks = required_checks("latex")
+    checks = required_checks("latex", corrections=False)
     full = init_op.base_ruleset("main", checks=checks, individual=False, bypass_id=None)["rules"]
     assert init_op.missing_rules(full, checks=checks, individual=False) == []
     partial = [r for r in full if r["type"] != "deletion"]

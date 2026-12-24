@@ -1,0 +1,17 @@
+id: ci-21-correction-not-accepted
+description: >
+  La corrección se reclamó sin esperar la aceptación (la tarea conserva state:proposed): el
+  alcance pasa igual, porque decide sobre el PR quien es dueño de la parte (04-tareas §3.1).
+covers: [ci-4.2:correction-not-accepted]
+base: {extra_files: {.github/workflows/owner-review.yml: "name: owner-review\n"}}
+task: {number: 17, claimant: dario, sections: [results], state: proposed}
+pr: {author: dario}
+changes:
+  - status: modified
+    path: sections/results/results.tex
+    content: |
+      \section{Resultados}
+      Resultados con la errata corregida.
+expect:
+  valid: true
+  checks: {scope: pass}

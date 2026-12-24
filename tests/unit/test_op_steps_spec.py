@@ -12,9 +12,9 @@ import pytest
 from aucove import _meta
 from tests.conftest import REPO_ROOT
 
-# operación -> (módulo, atributo con los pasos de la ruta principal, atributo de --escalate)
+# operación -> (módulo, atributo con los pasos de la ruta principal, el de la otra: --note-in, --escalate)
 IMPLEMENTED = {
-    "task.propose": ("task_propose", "STEPS", None),
+    "task.propose": ("task_propose", "STEPS", "NOTE_STEPS"),
     "claim": ("claim", "STEPS", None),
     "release": ("release", "STEPS", None),
     "save": ("save", "STEPS", None),

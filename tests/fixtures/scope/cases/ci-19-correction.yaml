@@ -1,0 +1,24 @@
+id: ci-19-correction
+description: >
+  Alguien sin partes corrige la de otra persona (results, de bruno) en un proyecto que admite
+  correcciones: la base tiene owner-review.yml (00-marco D-74). El alcance pasa; la aprobación del dueño
+  la exige aucove/owner-review.
+covers: [ci-4.2:correction, a9:correction]
+base: {extra_files: {.github/workflows/owner-review.yml: "name: owner-review\n"}}
+task: {number: 17, claimant: dario, sections: [results]}
+pr: {author: dario}
+changes:
+  - status: modified
+    path: sections/results/results.tex
+    content: |
+      \section{Resultados}
+      Resultados con la errata corregida.
+  - status: added
+    path: memory/notes/task-17.md
+    content: |
+      # Tarea 17
+
+      Nota de la entrega.
+expect:
+  valid: true
+  checks: {scope: pass}

@@ -721,7 +721,7 @@ def render_skills(lang: str, project_vars: dict[str, str]) -> dict[str, bytes]:
 
 `render_template(src, lang, vars, format)` copia `template/base/`, agrega `template/l10n/<lang>/`, sustituye `{{var:...}}` en los archivos de texto y añade la salida de `render_skills` y de los generadores de `render` (base de `.claude/settings.json`, `.mcp.json`, `.gemini/settings.json` y `.codex/config.toml`, según 07-hooks y §10.3).
 
-- **REQ-ARCH-100.** El render DEBE filtrar por `format`. Con `latex` omite `sections/*/*.md` de las partes. Con `none` omite `tex/**`, `bib/**`, `.latexmkrc`, `sections/*/pending.bib`, `sections/*/*.tex` y, desde H3, `.github/workflows/editor-review.yml` y `editor-review-trigger.yml` (09-ci REQ-CI-57), y escribe `project.yaml` sin `build`, `ci.pdf_retention_days` ni `ci.latexdiff` (02-convencion REQ-CONV-2). `template/l10n/{es,en}/` trae el `<id>.md` de cada una de las 7 partes de 00-marco D-55, y `roles.yaml` con sus títulos en cada idioma, así que REQ-ARCH-83 se sigue cumpliendo.
+- **REQ-ARCH-100.** El render DEBE filtrar por `format`. Con `latex` omite `sections/*/*.md` de las partes. Con `none` omite `tex/**`, `bib/**`, `.latexmkrc`, `sections/*/pending.bib` y `sections/*/*.tex`, y escribe `project.yaml` sin `build`, `ci.pdf_retention_days` ni `ci.latexdiff` (02-convencion REQ-CONV-2). `template/l10n/{es,en}/` trae el `<id>.md` de cada una de las 7 partes de 00-marco D-55, y `roles.yaml` con sus títulos en cada idioma, así que REQ-ARCH-83 se sigue cumpliendo.
 - **REQ-ARCH-101.** Un archivo de `template/formats/<format>/l10n/<lang>/` reemplaza, en el render de ese formato, al de la misma ruta de `template/l10n/<lang>/`. Solo reemplaza: la ruta DEBE existir en `template/l10n/<lang>/` y entrar en ese render, y `es` y `en` DEBEN traer las mismas variantes; si no, el render falla. Así la `constitution.md` del render `none` cumple 02-convencion REQ-CONV-91.
 - **REQ-ARCH-83.** `template/l10n/es/` y `template/l10n/en/` DEBEN contener el mismo conjunto de rutas, y ese conjunto NO DEBE intersectar el de `template/base/`.
 - **REQ-ARCH-84.** Los archivos binarios (según detección de UTF-8) DEBEN copiarse sin sustitución.
@@ -740,11 +740,20 @@ def render_skills(lang: str, project_vars: dict[str, str]) -> dict[str, bytes]:
 |---|---|
 | Clase `generated` (`.claude/skills/**`, `.agents/skills/**`, `.github/CODEOWNERS`) y la parte de `.claude/settings.json` que genera el núcleo | `aucove init --regenerate` (propuesto, §12), en un PR del responsable |
 | Clase `lead` venidos de la plantilla (workflows, `AGENTS.md`, formularios, devcontainer, `.latexmkrc`) | manual: cada release enlaza el diff de `aucove-template` entre etiquetas y el responsable lo aplica por PR |
+| Workflows de la plantilla que el proyecto no tiene, porque llegaron en una versión posterior a la suya (`owner-review.yml`, 00-marco D-74) | `aucove init --regenerate`, en una tarea posterior a la que sube `core_pin` |
 | Cambio de convención | no existe en v0.1 (solo `"0.1"`); requerirá `upgrade` |
 
-- **REQ-ARCH-87.** `init --regenerate` es operación H (TTY y confirmación), DEBE exigir que la versión instalada sea igual a `core_pin`, NO DEBE llamar a la forja y DEBE limitarse a escribir en el árbol de trabajo los archivos de la primera fila (la mezcla de `.claude/settings.json` la define 07-hooks). Borra solo directorios de skills con `aucove-generated: "true"`.
+- **REQ-ARCH-87.** `init --regenerate` es operación H (TTY y confirmación), DEBE exigir que la versión instalada sea igual al `core_pin` del árbol de trabajo, que es el que acaba de subir la tarea, NO DEBE llamar a la forja y DEBE limitarse a escribir en el árbol de trabajo los archivos de la primera fila (la mezcla de `.claude/settings.json` la define 07-hooks) y los workflows que faltan (tercera fila), sin tocar los que ya están. Estos últimos, solo si la base ya corre esa versión: el PR lo valida la de la base, y una anterior puede rechazar un workflow que no conoce (10-seguridad SB06). Borra solo directorios de skills con `aucove-generated: "true"`.
 - **REQ-ARCH-88.** `validate` DEBE comparar los archivos `generated` del árbol, normalizados a LF, con el render de la versión `core_pin` del árbol que se valida, y DEBE fallar listando las rutas que difieren. Las reglas de autorización y seguridad corren con la versión instalada por el workflow de la rama por defecto; `generated-sync`, `roles-sync` y `schemas` se evalúan con el `core_pin` de la cabeza del PR (09-ci REQ-CI-45). Así, subir `core_pin` sin regenerar hace fallar el CI de ese mismo PR.
 - **REQ-ARCH-89.** Cambiar `project.yaml: language` y ejecutar `init --regenerate` DEBE producir los skills en el nuevo idioma y borrar los anteriores; los archivos `lead` ya existentes no se tocan.
+
+**Admitir correcciones en un proyecto que ya existe (00-marco D-74).** Son tres pasos del responsable, y hasta el segundo todo sigue como antes, porque una tarea solo declara partes de quien la reclama:
+
+1. Subir la versión como siempre: `core_pin`, `aucove init --regenerate` y la entrega.
+2. Con esa versión ya en la base, `aucove init --regenerate` en otra tarea: agrega `owner-review.yml` y `owner-review-trigger.yml`. En la misma entrega, copiar a `AGENTS.md` lo que cambió en las secciones 3, 4 y 5 del de la plantilla, porque el anterior le dice al agente que nunca edite otra parte. Hasta entonces, `validate` avisa con `conv.agents.modified` (02-convencion REQ-CONV-77), sin bloquear.
+3. Con los workflows en la base, `aucove init`, que agrega `aucove/owner-review` a los checks requeridos (06-permisos REQ-PERM-34). Hasta entonces el check corre, pero no bloquea. En el perfil `advisory` no hace falta.
+
+`doctor` le recuerda al responsable el paso 2 (05-operaciones §9.2), y `init` e `init --regenerate` dicen el que sigue en `data.pending_steps`.
 
 ## 11. Observabilidad local
 
@@ -783,7 +792,7 @@ Además, NUNCA se registran: tokens, claves, contraseñas, valores de variables 
 |---|---|---|
 | `project.yaml: core` | clave YAML | rango PEP 440 de versiones del núcleo compatibles (§6.2) |
 | `project.yaml: core_pin` | clave YAML | versión exacta `X.Y.Z` que instalan CI, devcontainer y nube (§6.2) |
-| `aucove init --regenerate` | opción de CLI (H) | re-renderiza los archivos `generated` con la versión fijada (§10.7) |
+| `aucove init --regenerate` | opción de CLI (H) | re-renderiza los archivos `generated` con la versión fijada y agrega los workflows de la plantilla que faltan (§10.7) |
 | `aucove doctor --report` | opción de CLI | paquete de diagnóstico sin contenido (§11) |
 | `AUCOVE_LANG` | variable de entorno | idioma de los mensajes en tiempo de ejecución, `es` o `en` (§9.2) |
 | `AUCOVE_OFFLINE` | variable de entorno | `1` fuerza el modo sin red (§8.1) |

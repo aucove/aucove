@@ -4,6 +4,10 @@
 
 [tasks.claim]
 comment = "**Reclamo de #{task}** por @{login}. Partes: {sections}."
+correction = "{mentions}: @{login} va a corregir {parts}. Su PR necesita tu aprobación para integrarse. Mientras la corrección esté en curso, nadie más puede empezar una tarea ahí; si prefieres liberarla, usa `{name} release {task}`."
+
+[tasks.propose]
+note = "@{owner}: @{login} propone un cambio en {parts}, que tienes en esta tarea.\n\n**{title}**\n\n{body}\n\nTerminado cuando:\n\n{done}\n\nSi te parece bien, inclúyelo en esta tarea."
 
 [tasks.release]
 comment = "**Liberación de #{task}** por @{login}."
@@ -38,6 +42,7 @@ parts = "Cambios por parte"
 part = "`{section}`: {files}"
 more = " y {n} más"
 no_parts = "Ninguna parte: solo la nota y las decisiones."
+correction = "Corrige la parte de otra persona, que también tiene que aprobar este PR: {parts}."
 ai = "Uso de IA"
 ai_none = "Sin uso de IA."
 ai_uses = "Usos: {uses}. Herramientas: {tools}."
@@ -86,11 +91,14 @@ retire = "retirar"
 warning = "{mentions}: la tarea #{task} lleva {idle} días sin actividad; si sigue así, vence en {left} días. Para renovarla, guarda el trabajo con `{name} save` o vuelve a reclamarla con `{name} claim {task}`."
 expired = "{mentions}: la tarea #{task} venció tras {idle} días sin actividad (`state:expired`). La rama `task/{task}` sigue en la forja: quien la reclamó la renueva con `{name} save` o `{name} claim {task}`, y el responsable decide si liberarla."
 activity = "Hubo actividad en la tarea #{task}; los {days} días del plazo vuelven a contar desde ahora."
+correction_warning = "{mentions}: la corrección de la tarea #{task} lleva {idle} día(s) sin actividad. Si sigue así, vence en {left} día(s) y la parte queda libre para otra persona. Para renovarla, guarda el trabajo con `{name} save` o vuelve a reclamarla con `{name} claim {task}`."
+correction_expired = "{mentions}: la corrección de la tarea #{task} venció tras {idle} días sin actividad (`state:expired`), y la parte queda libre. El trabajo sigue en la rama `task/{task}`: quien la reclamó la renueva con `{name} save` o `{name} claim {task}`, si nadie más trabaja ahí."
 
 [tasks.effect]
 claim_ref = "Crear el commit de reclamo y la rama `task/{task}`."
 assign = "Asignar el Issue #{task} a @{login}."
 claim_comment = "Crear o actualizar el comentario de reclamo."
+propose_note = "Dejar la propuesta como comentario en la tarea #{task}, de @{login}."
 renew = "Quitar la etiqueta `state:expired`."
 checkout = "Cambiar a la rama `task/{task}`."
 cache = "Escribir la caché de la tarea."

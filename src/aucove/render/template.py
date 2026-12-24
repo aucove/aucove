@@ -74,7 +74,6 @@ __all__ = [
     "VAR_MARKER",
     "FORMATS",
     "FORMATS_DIR",
-    "LATEX_WORKFLOWS",
 ]
 
 # project.yaml: format (00-marco D-43). La plantilla publicada es la variante latex (REQ-CONV-1).
@@ -85,10 +84,6 @@ PROJECT_YAML: Final = "project.yaml"
 # Claves de primer nivel y de ci que no existen sin manuscrito (REQ-ARCH-100, REQ-CONV-2).
 _NO_MANUSCRIPT_TOP: Final[frozenset[str]] = frozenset({"build"})
 _NO_MANUSCRIPT_CI: Final[frozenset[str]] = frozenset({"pdf_retention_days", "latexdiff"})
-# Workflows que solo existen con format: latex (09-ci REQ-CI-57; 00-marco D-56).
-LATEX_WORKFLOWS: Final[frozenset[str]] = frozenset(
-    {".github/workflows/editor-review.yml", ".github/workflows/editor-review-trigger.yml"}
-)
 _TOP_KEY: Final[re.Pattern[str]] = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)[ \t]*:")
 _FORMAT_LINE: Final[re.Pattern[str]] = re.compile(r"format:[ \t]*[A-Za-z]+([ \t]+#.*)?")
 
@@ -297,7 +292,7 @@ def in_format(rel: str, fmt: str) -> bool:
         return not (part_file and parts[2].endswith(".md"))
     if len(parts) > 1 and parts[0] in ("tex", "bib"):
         return False
-    if rel == ".latexmkrc" or rel in LATEX_WORKFLOWS:
+    if rel == ".latexmkrc":
         return False
     return not (part_file and (parts[2] == "pending.bib" or parts[2].endswith(".tex")))
 

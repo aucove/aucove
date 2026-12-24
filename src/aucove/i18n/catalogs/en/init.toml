@@ -5,7 +5,7 @@
 # Minimal files of a part that does not come in the template (REQ-CONV-2).
 [init.file]
 part_tex = '''
-% Part "{id}" (section class): only its owner, declared in roles.yaml, edits it.
+% Part "{id}" (section class): it belongs to its owner, declared in roles.yaml, and nobody changes it without their approval.
 % Write one sentence per line and separate paragraphs with a blank line (02-convencion §4.3).
 % The section title and its label are in its outline file in tex/outline/, owned by the article editor:
 % \section and \chapter do not go here; use \subsection and lower levels (02-convencion REQ-CONV-94).
@@ -88,6 +88,9 @@ summary = "init --regenerate will write in your working tree of {repo}: {paths}.
 # What is left to do by hand (data.pending_steps).
 [init.pending]
 regenerate = "Deliver these files from a lead task (`task/<n>`)."
+owner_review_init = "Once `owner-review.yml` is merged, run `{name} init`: GitHub will require `{check}`, and anyone on the team will be able to correct another person's part with their approval."
+owner_review_regenerate = "Once the new version is merged, run `{name} init --regenerate` in another task: it will add `{path}`, with which the team can correct other people's parts."
+owner_review_missing = "`{path}` is missing on the base branch: without it, nobody can correct another person's part. `{name} init --regenerate` adds it in a lead task; afterwards, run `{name} init` again."
 files = "Create and claim a lead task and deliver from `task/<n>` the files that init left in your working tree."
 modified = "`{path}` was not translated or updated because it already had changes: review it by hand."
 license_unused = "No file uses `{path}` according to REUSE.toml, and REUSE fails on unused texts: delete it if no file declares it in its header."

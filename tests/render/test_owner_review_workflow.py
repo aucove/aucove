@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: 2026 The aucove Authors
 # SPDX-License-Identifier: Apache-2.0
-"""Los workflows del editor del artículo sobre el render (09-ci §1, §2 y §4.5; REQ-CI-57 a REQ-CI-60).
+"""Los workflows de las aprobaciones de los dueños sobre el render (09-ci §1, §2 y §4.5; REQ-CI-57 a REQ-CI-63).
 
-- Solo existen con ``format: latex`` (REQ-CI-57; 01-arquitectura REQ-ARCH-100).
-- ``editor-review.yml``: los disparadores, la concurrencia, el job ``evaluate`` con sus
-  permisos y su línea ``ci editor-review``, sin checkout del PR; el número del PR llega por
+- Están en los dos formatos (REQ-CI-57; 00-marco D-74), y el par ``editor-review*.yml`` de antes, en ninguno.
+- ``owner-review.yml``: los disparadores, la concurrencia, el job ``evaluate`` con sus
+  permisos y su línea ``ci owner-review``, sin checkout del PR; el número del PR llega por
   ``env`` (REQ-CI-7), del evento o de ``workflow_run.pull_requests`` (REQ-CI-60).
-- ``editor-review-trigger.yml``: ``pull_request_review`` sin permisos, secretos ni pasos que
+- ``owner-review-trigger.yml``: ``pull_request_review`` sin permisos, secretos ni pasos que
   lean el PR; su ``name:`` es el que espera el ``workflow_run`` (REQ-CI-60).
 - La regla ``ci-policy`` no tiene hallazgos y, si está instalado, ``actionlint`` tampoco.
 """
@@ -26,14 +26,14 @@ import pytest
 import yaml
 
 from aucove import _meta
-from aucove.ops import ci_editor_review
+from aucove.ops import ci_owner_review
 from tests.conftest import load_tool
 
 WORKFLOWS = Path(".github") / "workflows"
-EDITOR, TRIGGER = "editor-review.yml", "editor-review-trigger.yml"
+OWNER, TRIGGER = "owner-review.yml", "owner-review-trigger.yml"
 NAME = _meta.NAME
 PR_NUMBER = "${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}"
-COMMAND = f'{NAME} ci editor-review --pr "$PR_NUMBER" --policy "$GITHUB_WORKSPACE/base" --summary "$GITHUB_STEP_SUMMARY"'
+COMMAND = f'{NAME} ci owner-review --pr "$PR_NUMBER" --policy "$GITHUB_WORKSPACE/base" --summary "$GITHUB_STEP_SUMMARY"'
 
 
 @dataclass(frozen=True)
@@ -45,9 +45,9 @@ class Render:
 
 @pytest.fixture(scope="module")
 def render(tmp_path_factory: pytest.TempPathFactory) -> Render:
-    root = tmp_path_factory.mktemp("editor-review-render") / "repo"
+    root = tmp_path_factory.mktemp("owner-review-render") / "repo"
     load_tool("render_template").render_to(root, "es")
-    texts = {n: (root / WORKFLOWS / n).read_bytes().decode("utf-8") for n in (EDITOR, TRIGGER)}
+    texts = {n: (root / WORKFLOWS / n).read_bytes().decode("utf-8") for n in (OWNER, TRIGGER)}
     return Render(root, texts, {n: yaml.safe_load(t) for n, t in texts.items()})
 
 
@@ -59,25 +59,26 @@ def triggers(doc: Mapping[Any, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("fmt", ["latex", "none"])
-def test_only_with_latex(fmt: str) -> None:
+def test_in_both_formats(fmt: str, render: Render) -> None:
     files = load_tool("render_template").render_files("en", fmt=fmt)
-    present = {rel for rel in files if rel.startswith(".github/workflows/editor-review")}
-    assert present == ({f".github/workflows/{EDITOR}", f".github/workflows/{TRIGGER}"} if fmt == "latex" else set())
+    present = {rel.removeprefix(".github/workflows/"): data.decode("utf-8") for rel, data in files.items()
+               if "-review" in rel}
+    assert present == dict(render.texts)  # los mismos bytes en los dos formatos y en los dos idiomas
 
 
-def test_editor_review_triggers_and_concurrency(render: Render) -> None:
-    doc = render.docs[EDITOR]
-    assert doc["name"] == "editor-review" and doc["permissions"] == {}
+def test_owner_review_triggers_and_concurrency(render: Render) -> None:
+    doc = render.docs[OWNER]
+    assert doc["name"] == "owner-review" and doc["permissions"] == {}
     assert triggers(doc) == {
         "pull_request_target": {"types": ["opened", "synchronize", "reopened", "ready_for_review"]},
         "workflow_run": {"workflows": [render.docs[TRIGGER]["name"]], "types": ["completed"]},
     }
-    assert doc["concurrency"] == {"group": "editor-review-" + PR_NUMBER, "cancel-in-progress": True}
+    assert doc["concurrency"] == {"group": "owner-review-" + PR_NUMBER, "cancel-in-progress": True}
 
 
 def test_evaluate_job(render: Render) -> None:
-    (job_id, job), = render.docs[EDITOR]["jobs"].items()
-    assert job_id == "evaluate" and "name" not in job  # el check lo publica ci editor-review (REQ-CI-59)
+    (job_id, job), = render.docs[OWNER]["jobs"].items()
+    assert job_id == "evaluate" and "name" not in job  # los checks los publica ci owner-review (REQ-CI-59)
     assert job["runs-on"] == "ubuntu-slim" and job["timeout-minutes"] == 5
     assert job["permissions"] == {"contents": "read", "pull-requests": "read", "checks": "write"}
     assert job["if"] == ("github.event_name == 'pull_request_target'"
@@ -91,17 +92,17 @@ def test_evaluate_job(render: Render) -> None:
 
 
 def test_the_command_line_parses(render: Render) -> None:
-    """La línea del workflow la acepta el parser de ``ci editor-review``."""
+    """La línea del workflow la acepta el parser de ``ci owner-review``."""
     words = shlex.split(COMMAND.replace('"$PR_NUMBER"', "12"))[3:]
     parser = argparse.ArgumentParser()
-    ci_editor_review.COMMANDS[0].add_arguments(parser)
+    ci_owner_review.COMMANDS[0].add_arguments(parser)
     args = parser.parse_args(words)
     assert (args.pr, args.policy, args.summary) == (12, "$GITHUB_WORKSPACE/base", "$GITHUB_STEP_SUMMARY")
 
 
 def test_trigger_has_nothing_to_leak(render: Render) -> None:
     doc = render.docs[TRIGGER]
-    assert doc["name"] == "editor-review-trigger" and doc["permissions"] == {}
+    assert doc["name"] == "owner-review-trigger" and doc["permissions"] == {}
     assert triggers(doc) == {"pull_request_review": {"types": ["submitted", "dismissed"]}}
     assert "concurrency" not in doc and "env" not in doc
     assert doc["jobs"] == {"trigger": {"runs-on": "ubuntu-slim", "timeout-minutes": 1, "permissions": {},
@@ -115,11 +116,11 @@ def test_ci_policy_rule_has_no_findings_on_the_render(render: Render) -> None:
     files = {f".github/workflows/{n}": t for n, t in render.texts.items()}
     assert run_ci_policy(files) == []
     # Con otro nombre, pull_request_target y workflow_run ya no se admiten (SB06).
-    findings = run_ci_policy({".github/workflows/editor-copy.yml": render.texts[EDITOR]})
-    assert len(findings) == 2 and {f.path for f in findings} == {".github/workflows/editor-copy.yml"}
+    findings = run_ci_policy({".github/workflows/owner-copy.yml": render.texts[OWNER]})
+    assert len(findings) == 2 and {f.path for f in findings} == {".github/workflows/owner-copy.yml"}
 
 
-@pytest.mark.parametrize("name", [EDITOR, TRIGGER])
+@pytest.mark.parametrize("name", [OWNER, TRIGGER])
 def test_text_encoding(render: Render, name: str) -> None:
     data = (render.root / WORKFLOWS / name).read_bytes()
     assert not data.startswith(b"\xef\xbb\xbf") and b"\r" not in data and b"\t" not in data
@@ -131,7 +132,7 @@ def test_text_encoding(render: Render, name: str) -> None:
 def test_actionlint_on_the_render(render: Render, tmp_path: Path) -> None:
     config = tmp_path / "actionlint.yaml"
     config.write_text("self-hosted-runner:\n  labels: [ubuntu-slim]\n", encoding="utf-8")
-    files = [str(render.root / WORKFLOWS / n) for n in (EDITOR, TRIGGER)]
+    files = [str(render.root / WORKFLOWS / n) for n in (OWNER, TRIGGER)]
     proc = subprocess.run(
         ["actionlint", "-no-color", "-shellcheck=", "-pyflakes=", "-config-file", str(config), *files],
         cwd=render.root, capture_output=True, timeout=300, check=False,

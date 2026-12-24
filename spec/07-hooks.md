@@ -24,7 +24,7 @@ Justificación (verificada): con forma shell el hook depende de Git Bash o Power
 |---|---|---|---|---|
 | L0 | Instrucciones: `CLAUDE.md` importa `AGENTS.md` (02-convencion) | Intención del agente | Nada lo obliga | No |
 | L1 | `deny` estáticos en `.claude/settings.json` (§5) | Herramientas de edición, comandos de archivo que Claude Code reconoce en Bash (`cat`, `sed`, `tee`...), destinos de redirección, comandos prohibidos | Subprocesos arbitrarios (`python -c`), formas alternativas del comando | No |
-| L2 | `deny` por persona en `.claude/settings.local.json` (§6) | Secciones ajenas y archivos `lead` para quien no es responsable | Lo mismo que L1; queda obsoleta si el núcleo no la regenera; no existe en la nube | Sí (generación) |
+| L2 | `deny` por persona en `.claude/settings.local.json` (§6) | Secciones que la tarea no declara y archivos `lead` para quien no es responsable | Lo mismo que L1; queda obsoleta si el núcleo no la regenera; no existe en la nube | Sí (generación) |
 | L3 | PreToolUse sobre `Edit\|Write\|NotebookEdit` (§4.2) | Decisión exacta por persona, rama, tarea y operación | Escrituras por shell u otros MCP | Sí |
 | L4 | PreToolUse + PostToolUse(+Failure) sobre `Bash\|PowerShell` (§4.3, §9) | Integración, aprobación, etiquetas de control, protecciones, push a la base o a tareas ajenas; restaura cambios fuera de alcance | Comandos en segundo plano, red, efectos fuera del repo | Sí |
 | L5 | ConfigChange (§4.7) | Desactivación de L1–L4 a mitad de sesión | Cambios hechos antes de iniciar, ajustes gestionados, `--settings` | Sí |
@@ -211,7 +211,7 @@ def pre_edit(inp, door, wt):
 | El login no está en `roles.yaml` de la base | deny `E_PERM_NOT_A_MEMBER` |
 | No se puede leer la política de la base | deny `E_CONFIG_POLICY_UNAVAILABLE` |
 | Rama que no es de tarea (REQ-HOOK-37: base, `worktree-*`, HEAD separado) | Lo decide `check_path`; en general deny `E_STATE_NOT_ON_TASK_BRANCH` («usa /empezar») |
-| Sección no declarada por la tarea o ajena | deny con el código de `check_path` |
+| Sección no declarada por la tarea o, en un proyecto que no admite correcciones, ajena (00-marco D-74) | deny con el código de `check_path` |
 | `memory/decisions/<nuevo>.md` con `Write` | `op=create`: lo permite `check_path` en la rama de la tarea (D-19) |
 | Ruta de control permitida al `lead` o al `deputy` (`roles.yaml`, `project.yaml`, `AGENTS.md`...) | `check_path` devuelve `confirm: true` (06-permisos REQ-PERM-8): `ask` con la razón. Si L1 enumera la ruta (§5), su `deny` prevalece |
 | Symlink cuya ruta léxica o destino real está denegado | deny |
@@ -469,7 +469,7 @@ Lo genera el núcleo en `init` (clase `lead`, 00-marco §5.2), con el nombre del
 | `deny` de lectura de `.aucove/evidence/**`, `**/openings.json` y carpetas `evidence-*` | Estático | Las aperturas (sales, rutas e identidades) son privadas (D-45, D-48); vale para todos, también para el `lead` |
 | `deny` de operaciones solo humanas, integración, aprobación y push a la base | Estático | D-09, para todos |
 | `deny` de archivos `lead` (`plan.md`, `roles.yaml`, `project.yaml`, `memory/constitution.md`, `tex/main.tex`...) | **Local, solo para quien no es responsable ni suplente** | El responsable puede querer ayuda del agente con `plan.md`; una regla estática se aplicaría también a él y un `allow` no puede anularla |
-| `deny` de secciones ajenas | Local | Depende de la persona, la rama y la tarea |
+| `deny` de las secciones que la tarea no declara | Local | Depende de la persona, la rama y la tarea |
 
 - **REQ-HOOK-29:** El archivo estático DEBE contener exactamente las claves de esta sección; lo que dependa de la persona DEBE ir en `settings.local.json`.
 - **REQ-HOOK-62:** Un cambio de configuración que quite o cambie las variables de `env` de §5 DEBE solo auditarse, sin bloquear, como REQ-HOOK-28.

@@ -82,7 +82,7 @@ import re
 import stat
 import subprocess
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -93,7 +93,7 @@ from .. import _meta
 from ..config.project import ProjectConfig, compat, parse_project
 from ..domain.compat import newer
 from ..config.roles import Person, Roles, parse_roles
-from ..domain.checks import required_checks
+from ..domain.checks import OWNER_REVIEW_WORKFLOW, required_checks
 from ..domain.findings import has_errors
 from ..domain.text import same_login
 from ..forge.base import BaseNotDefault, ForgeError, token_sources
@@ -548,7 +548,7 @@ class _Doctor:
         if self.net_failed:
             return
         try:  # como context: la caché de 10 min o la forja; con --refresh, siempre la forja
-            loaded = load_board(self.ctx, cfg=snap.project, roles=snap.roles, store=self.ctx.store(),
+            loaded = load_board(self.ctx, snap=snap, store=self.ctx.store(),
                                 now=self.ctx.inv.now(), mode="refresh" if self.refresh else "auto")
         except (OpError, ForgeError, OSError):
             loaded = None
@@ -1024,7 +1024,7 @@ class _Doctor:
             self.warnings.append(make_warning("W_FORGE_CHECKS_SPOOFABLE", t))
         if cfg.advisory_acceptance is not None:  # 06 §5, compensación 5: la mejora detectada
             problems.append(t("doctor.profile.warn_upgrade"))
-        checks = required_checks(cfg.format)
+        checks = required_checks(cfg.format, corrections=self.snap is not None and self.snap.corrections)
         rules = caps.base_rules
         missing: list[str] = []
         if rules is None or rules.source == "none":  # 08 §3.3
@@ -1225,7 +1225,21 @@ class _Doctor:
         skills = [p for p in entries if is_skill_path(p)]
         if skills:
             return Check("generated_files", "fail", t("doctor.generated_files.fail", n=len(skills)), t("doctor.generated_files.fix"))
+        if self._lacks_owner_review(entries):
+            return Check("generated_files", "warn", t("doctor.generated_files.warn_owner_review"),
+                         t("doctor.generated_files.fix_owner_review", name=_meta.NAME))
         return Check("generated_files", "ok", t("doctor.generated_files.ok"))
+
+    def _lacks_owner_review(self, entries: Collection[str]) -> bool:
+        """Un proyecto en grupo de una plantilla anterior a D-74, visto por el ``lead``, que es quien
+        puede agregar el workflow con el que se admiten correcciones."""
+        from .rules.ci_policy import VALIDATE_WORKFLOW
+
+        cfg, roles = self.policy_cfg, self.policy_roles
+        if cfg is None or roles is None or cfg.mode == "individual" or OWNER_REVIEW_WORKFLOW in entries:
+            return False
+        is_lead = self.person is not None and same_login(self.person.login, roles.lead)
+        return is_lead and VALIDATE_WORKFLOW in entries
 
     def mcp_config(self) -> Check:
         """``.mcp.json`` contra SB04 y, si existe, ``.codex/config.toml`` (01-arquitectura §10.3)."""

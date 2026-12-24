@@ -408,6 +408,7 @@ REGISTRY: tuple[OpSpec, ...] = (
             Param("plan_refs", "array", repeatable=True, cli_flag="--plan-ref",
                   schema={"items": _PLAN_ID, "maxItems": 20}),
             Param("idempotency_key", "string", schema={"pattern": "^[0-9a-f]{16,64}$"}),
+            Param("note_in", "integer", schema=_TASK_SCHEMA),
         ),
         data_def="#/$defs/data_task_propose",
         budget_chars=4000,
@@ -721,7 +722,8 @@ REGISTRY: tuple[OpSpec, ...] = (
 
 # Módulos de ops que exportan COMMANDS: tuple[CiCommand, ...].
 CI_MODULES: tuple[str, ...] = (
-    "ops.ci_plan", "ops.ci_comment", "ops.ci_base_report", "ops.ci_seal", "ops.ci_editor_review", "ops.ci_audit",
+    "ops.ci_plan", "ops.ci_comment", "ops.ci_base_report", "ops.ci_seal", "ops.ci_editor_review", "ops.ci_owner_review",
+    "ops.ci_audit",
 )
 
 

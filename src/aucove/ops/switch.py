@@ -39,7 +39,7 @@ from .gitwork import check_claim, counts, fetch_task, guard_remote
 from .registry import forge_error_code
 from .result import OpError, Result, WarningObj, make_warning, ok
 from .save import Work, changes, integrate, push, resolve_work, save_and_push, scope_check, whoami
-from .snapshot import CI_ACTORS, authz_from_roles, read_task, task_branch
+from .snapshot import CI_ACTORS, authz_from_base, read_task, task_branch
 from .steps import Steps
 from .workspace import dirty, merge_in_progress
 
@@ -66,7 +66,7 @@ def _preflight(ctx: OpContext, snap: BaseSnapshot, n: int, me: str) -> tuple[str
         return _offline_check(ctx, n, me)
     try:
         forge = ctx.forge()
-        ev = read_task(forge, n, authz_from_roles(snap.roles, ci_actors=CI_ACTORS),
+        ev = read_task(forge, n, authz_from_base(snap, ci_actors=CI_ACTORS),
                        base_branch=snap.project.base_branch)
     except ForgeError as exc:
         if forge_error_code(exc)[0] in _OFFLINE_CODES:

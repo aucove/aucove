@@ -159,14 +159,15 @@ def test_failing_ci_is_a_warning(pr: World) -> None:
     assert "W_VALIDATION_CI_FAILING" in [w.code for w in result.warnings]
 
 
-def test_the_owner_of_a_touched_part_may_only_request_changes(tmp_path: Path) -> None:
+def test_the_owner_of_a_touched_part_may_decide(tmp_path: Path) -> None:
     roles = roles_fixture("basic").replace('title: "Introduction"\n    owner: ana', 'title: "Introduction"\n    owner: dario')
     w = new_world(tmp_path, extra_files={"roles.yaml": roles})
     head = w.task(5, claimant="carla")["head"]
     w.forge.seed_pull_request(number=40, head_branch="task/5", head_sha=head, author="carla",
                               files=[ChangedFile("sections/introduction/i.tex", "modified")])
-    owner = valid(w.run("review.show", login="dario", pr=40))  # 06 §2.3: dueño de una parte tocada
-    assert [a["action"] for a in owner.data["human_actions"]] == ["request_changes"]  # type: ignore[index]
+    owner = valid(w.run("review.show", login="dario", pr=40))  # 06 REQ-PERM-62: dueño de una parte tocada
+    assert [a["action"] for a in owner.data["human_actions"]] == ["approve", "request_changes"]  # type: ignore[index]
+    assert owner.data["approval"]["required_from"] == ["ana", "bruno", "dario"]  # type: ignore[index]  # R1 y R3
     listed = valid(w.run("review.list", login="dario"))
     assert listed.data["reviews"] == []  # el tablero solo conoce las partes de la tarea (methods)
 

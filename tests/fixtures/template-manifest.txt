@@ -5,10 +5,10 @@
 .github/pull_request_template.md
 .github/workflows/build.yml
 .github/workflows/compile.yml
-.github/workflows/editor-review-trigger.yml
-.github/workflows/editor-review.yml
 .github/workflows/expire-claims.yml
 .github/workflows/main-broken.yml
+.github/workflows/owner-review-trigger.yml
+.github/workflows/owner-review.yml
 .github/workflows/seal.yml
 .github/workflows/validate.yml
 .gitignore

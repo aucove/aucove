@@ -1,0 +1,18 @@
+id: ci-20-foreign-undeclared-section
+description: >
+  La misma corrección toca además una parte que su tarea no declara (methods, de carla).
+covers: [ci-4.2:foreign-undeclared-section, a9:foreign-undeclared-section]
+base: {extra_files: {.github/workflows/owner-review.yml: "name: owner-review\n"}}
+task: {number: 17, claimant: dario, sections: [results]}
+pr: {author: dario}
+changes:
+  - status: modified
+    path: sections/methods/methods.tex
+    content: |
+      \section{Métodos}
+      Métodos cambiados sin declararlos.
+expect:
+  valid: false
+  checks: {scope: fail}
+  codes: [E_PERM_OUTSIDE_TASK]
+  paths: [sections/methods/methods.tex]

@@ -34,12 +34,15 @@ from tests.conftest import REPO_ROOT, isolated_git_env
 CASE_PATHS = scenarios.case_paths()
 CASE_IDS = [p.stem for p in CASE_PATHS]
 
-# Casos obligatorios: las 16 filas de 09 §4.2 (con los tres estados de la fila de estados)
+# Casos obligatorios: las 18 filas de 09 §4.2 (con los tres estados de la fila de estados)
 # y la lista de 12 A9.
 REQUIRED_COVERS = frozenset(
     {
         "ci-4.2:own-sections",
         "ci-4.2:foreign-section",
+        "ci-4.2:correction",
+        "ci-4.2:correction-not-accepted",
+        "ci-4.2:foreign-undeclared-section",
         "ci-4.2:own-undeclared-section",
         "ci-4.2:roles-self-grant",
         "ci-4.2:plan-md",
@@ -58,6 +61,9 @@ REQUIRED_COVERS = frozenset(
         "ci-4.2:bot",
         "a9:own-section",
         "a9:foreign-section",
+        "a9:correction",
+        "a9:foreign-undeclared-section",
+        "a9:correction-lead-files",
         "a9:lead-file",
         "a9:roles-same-pr",
         "a9:new-decision",

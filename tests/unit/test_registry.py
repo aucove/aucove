@@ -279,7 +279,8 @@ def test_find_cli_and_tool() -> None:
 
 def test_ci_modules_are_data() -> None:
     assert CI_MODULES == (
-        "ops.ci_plan", "ops.ci_comment", "ops.ci_base_report", "ops.ci_seal", "ops.ci_editor_review", "ops.ci_audit",
+        "ops.ci_plan", "ops.ci_comment", "ops.ci_base_report", "ops.ci_seal", "ops.ci_editor_review",
+        "ops.ci_owner_review", "ops.ci_audit",
     )
 
 

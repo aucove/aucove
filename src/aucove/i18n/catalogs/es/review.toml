@@ -10,7 +10,7 @@ none = "sin rol"
 [review.list]
 line = "PR #{pr} [{role}] CI {ci} · hace {age} h · @{author} · {title}"
 line_late = "PR #{pr} [{role}] CI {ci} · hace {age} h, atrasado · @{author} · {title}"
-ask = "Pide la revisión al suplente, {login}."
+ask = "Pide la revisión a {login}."
 none = "No hay PR que esperen tu revisión."
 more = "Hay más PR: repite con `--cursor {cursor}`."
 
@@ -35,6 +35,7 @@ request_changes = "Vas a pedir cambios en el PR #{pr} «{title}» de @{author}."
 files = "Archivos cambiados: {n}."
 ci_failing = "Atención: el CI de esta cabeza está en rojo."
 merge_on_web = "El núcleo no integra: después, integra en la web ({url})."
+as_owner = "Apruebas el cambio en tu parte: {parts}. El responsable o el suplente también tienen que aprobarlo, y lo integran ellos."
 
 [review.effect]
 approve = "Aprobar el PR #{pr} sobre la cabeza {sha}."
@@ -42,5 +43,6 @@ request_changes = "Pedir cambios en el PR #{pr} sobre la cabeza {sha}."
 
 [review.done]
 approve = "Aprobaste el PR #{pr} sobre {sha}. Para integrarlo, usa la web: {url}"
+approve_owner = "Aprobaste el PR #{pr} sobre {sha}, por tu parte. Lo integra el responsable cuando también lo apruebe."
 request_changes = "Pediste cambios en el PR #{pr} sobre {sha}."
 exists = "Ya habías dejado esa revisión en el PR #{pr} sobre {sha}: no se creó otra."

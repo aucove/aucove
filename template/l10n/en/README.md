@@ -64,9 +64,10 @@ Close the terminal, open a new one, check everything with `aucove doctor` in the
 
 1. Ask the lead to add you to `roles.yaml` and to assign you a part.
 2. Always work inside a task: propose it or claim it before editing.
-3. Write only in your folder `sections/<section-id>/`, with one sentence per line. If `project.yaml` says `format: latex`, paths in `\input` and `\includegraphics` start with `../sections/<section-id>/`.
+3. Write only in your task's `sections/<section-id>/` folders, with one sentence per line. If `project.yaml` says `format: latex`, paths in `\input` and `\includegraphics` start with `../sections/<section-id>/`.
 4. Before editing a file, check whether you may do so with `aucove check-path <path>`.
 5. Cite only keys from the Zotero group; if one is missing, paste its export into your part's `pending.bib` (only with LaTeX).
+6. If you see a mistake in another person's part, correct it in a task that declares that part, without waiting for it to be accepted: its owner approves the PR.
 
 ## Build locally
 

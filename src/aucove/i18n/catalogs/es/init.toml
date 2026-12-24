@@ -5,7 +5,7 @@
 # Archivos mínimos de una parte que no viene en la plantilla (REQ-CONV-2).
 [init.file]
 part_tex = '''
-% Parte «{id}» (clase section): la edita solo su dueño, declarado en roles.yaml.
+% Parte «{id}» (clase section): es de su dueño, declarado en roles.yaml, y nadie la cambia sin su aprobación.
 % Escribe una oración por línea y separa los párrafos con una línea en blanco (02-convencion §4.3).
 % El título de la sección y su etiqueta están en su archivo de enlace de tex/outline/, del editor del artículo:
 % aquí no van \section ni \chapter; usa \subsection y niveles menores (02-convencion REQ-CONV-94).
@@ -88,6 +88,9 @@ summary = "init --regenerate escribirá en tu árbol de trabajo de {repo}: {path
 # Lo que falta hacer a mano (data.pending_steps).
 [init.pending]
 regenerate = "Entrega estos archivos desde una tarea del responsable (`task/<n>`)."
+owner_review_init = "Cuando se integre `owner-review.yml`, ejecuta `{name} init`: GitHub exigirá `{check}`, y cualquiera del equipo podrá corregir la parte de otra persona con su aprobación."
+owner_review_regenerate = "Cuando se integre la versión nueva, ejecuta `{name} init --regenerate` en otra tarea: agregará `{path}`, con el que el equipo puede corregir partes de otras personas."
+owner_review_missing = "Falta `{path}` en la rama base: sin él, nadie puede corregir la parte de otra persona. Lo agrega `{name} init --regenerate` en una tarea del responsable; después, vuelve a ejecutar `{name} init`."
 files = "Crea y reclama una tarea del responsable y entrega desde `task/<n>` los archivos que init dejó en tu árbol de trabajo."
 modified = "`{path}` no se tradujo ni se actualizó porque ya tenía cambios: revísalo a mano."
 license_unused = "`{path}` no lo usa ningún archivo según REUSE.toml, y REUSE falla con los textos sin uso: bórralo si ningún archivo lo declara en su cabecera."

@@ -3,7 +3,8 @@
 """Política de la rama base (06-permisos REQ-PERM-1..4, §2.1; 03 §2.5).
 
 ``read_base`` lee ``project.yaml``, ``roles.yaml`` y ``memory/decisions/`` de
-``<remote>/<base>`` con ``git show`` y ``git ls-tree`` (``vcs.git.Git``). Si un
+``<remote>/<base>`` con ``git show`` y ``git ls-tree`` (``vcs.git.Git``), y si la base tiene el
+workflow con el que un proyecto admite correcciones (00-marco D-74). Si un
 archivo de la punta no valida, usa la versión válida más reciente de ese archivo
 en los últimos 100 commits de la historia de primer padre y lo informa en
 ``fallbacks`` y ``fallback_sha`` (el llamador agrega ``W_CONFIG_POLICY_FALLBACK``); sin
@@ -39,6 +40,7 @@ from types import MappingProxyType
 from typing import Literal, Protocol, TypeVar
 
 from .. import _meta
+from ..domain.checks import OWNER_REVIEW_WORKFLOW
 from ..domain.permissions import Policy
 from ..i18n import Translator
 from .project import ProjectConfig, parse_project
@@ -88,6 +90,8 @@ class BaseSnapshot:
     fallback_sha: str | None
     source: Source
     fallbacks: Mapping[str, str] = field(default_factory=dict)  # archivo -> sha de la versión usada
+    # La base tiene OWNER_REVIEW_WORKFLOW: el proyecto admite correcciones (00-marco D-74)
+    corrections: bool = False
 
     def fallback_details(self) -> dict[str, object] | None:
         """``details`` de ``W_CONFIG_POLICY_FALLBACK`` con el sha de cada archivo; ``None`` sin respaldo.
@@ -191,11 +195,14 @@ def _read_versioned(
     return None, None
 
 
-def _decisions_from_git(git: GitLike, sha: str) -> frozenset[str]:
-    entries = git.ls_tree(sha, [DECISIONS_DIR])
-    return frozenset(
+def _tree_facts(git: GitLike, sha: str) -> tuple[frozenset[str], bool]:
+    """Las decisiones de la base y si tiene ``OWNER_REVIEW_WORKFLOW``, en una sola lectura."""
+    entries = git.ls_tree(sha, [DECISIONS_DIR, OWNER_REVIEW_WORKFLOW])
+    decisions = frozenset(
         path for path, (mode, _blob) in entries.items() if _DECISION_RE.fullmatch(path) and not mode.startswith("04")
     )
+    mode, _blob = entries.get(OWNER_REVIEW_WORKFLOW, ("", ""))
+    return decisions, mode.startswith("100")  # un enlace no cuenta
 
 
 def _valid_branch(name: object) -> bool:
@@ -368,7 +375,7 @@ def read_base(
         roles, roles_fb = _read_versioned(
             git, sha, ROLES_FILE, lambda b: _parse_roles_bytes(b, t), current=git.show(sha, ROLES_FILE)
         )
-        decisions = _decisions_from_git(git, sha)
+        decisions, corrections = _tree_facts(git, sha)
     except Exception as exc:
         if isinstance(exc, _op_error_class()):
             raise
@@ -379,7 +386,7 @@ def read_base(
         raise _op_error({"ref": ref, "path": ROLES_FILE, "reason": "no_valid_version"})
     if project.base_branch != resolved.branch:
         raise _op_error({"ref": ref, "reason": "base_branch_mismatch", "declared": project.base_branch})
-    return _snapshot(ref, sha, project, roles, decisions, project_fb, roles_fb, "live")
+    return _snapshot(ref, sha, project, roles, decisions, project_fb, roles_fb, "live", corrections=corrections)
 
 
 def read_policy_at(git: GitLike, sha: str, *, t: Translator | None = None) -> BaseSnapshot:
@@ -397,7 +404,7 @@ def read_policy_at(git: GitLike, sha: str, *, t: Translator | None = None) -> Ba
         roles, roles_fb = _read_versioned(
             git, sha, ROLES_FILE, lambda b: _parse_roles_bytes(b, t), current=git.show(sha, ROLES_FILE)
         )
-        decisions = _decisions_from_git(git, sha)
+        decisions, corrections = _tree_facts(git, sha)
     except Exception as exc:
         if isinstance(exc, _op_error_class()):
             raise
@@ -406,7 +413,7 @@ def read_policy_at(git: GitLike, sha: str, *, t: Translator | None = None) -> Ba
         raise _op_error({"ref": sha, "path": PROJECT_FILE, "reason": "no_valid_version"})
     if roles is None:
         raise _op_error({"ref": sha, "path": ROLES_FILE, "reason": "no_valid_version"})
-    return _snapshot(sha, sha, project, roles, decisions, project_fb, roles_fb, "live")
+    return _snapshot(sha, sha, project, roles, decisions, project_fb, roles_fb, "live", corrections=corrections)
 
 
 def _snapshot(
@@ -418,6 +425,8 @@ def _snapshot(
     project_fb: str | None,
     roles_fb: str | None,
     source: Source,
+    *,
+    corrections: bool,
 ) -> BaseSnapshot:
     fallbacks = {name: fb for name, fb in ((PROJECT_FILE, project_fb), (ROLES_FILE, roles_fb)) if fb is not None}
     return BaseSnapshot(
@@ -429,6 +438,7 @@ def _snapshot(
         fallback_sha=roles_fb if roles_fb is not None else project_fb,  # roles.yaml decide la autorización
         source=source,
         fallbacks=MappingProxyType(fallbacks),
+        corrections=corrections,
     )
 
 
@@ -498,7 +508,8 @@ def read_policy_dir(path: Path | str, *, t: Translator | None = None) -> BaseSna
         raise _op_error({"ref": ref, "path": PROJECT_FILE, "reason": "no_valid_version"})
     if roles is None:
         raise _op_error({"ref": ref, "path": ROLES_FILE, "reason": "no_valid_version"})
-    return _snapshot(ref, sha, project, roles, _decisions_from_dir(root), project_fb, roles_fb, "local")
+    return _snapshot(ref, sha, project, roles, _decisions_from_dir(root), project_fb, roles_fb, "local",
+                     corrections=_read_file(root / OWNER_REVIEW_WORKFLOW) is not None)
 
 
 def read_tree_base(
@@ -552,4 +563,5 @@ def to_policy(
         case_map=case_map if ci_fs else None,
         link_probe=link_probe,
         editor=roles.editor if snap.project.format == "latex" else None,
+        corrections=snap.corrections,
     )

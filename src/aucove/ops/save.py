@@ -18,7 +18,9 @@ Pasos, en el orden de 05 §9.14:
    local con el algoritmo de 04 §6.2 (REQ-TASK-49).
 5. ``push`` (canónico): sin forzar. Si otro push se adelantó, integra y reintenta una vez
    (04 §11.3).
-6. ``renew`` (reflejo): si la tarea estaba vencida, quita ``state:expired``.
+6. ``renew`` (reflejo): si la tarea estaba vencida, quita ``state:expired``, salvo que otra
+   persona trabaje ya en una de sus partes (``W_CLAIM_NOT_RENEWED``; REQ-TASK-85). El trabajo ya
+   quedó subido.
 
 En modo git, el de todas las superficies (08 REQ-FORGE-56), ``save`` no lee la forja (08
 §7.5): el reclamante, el estado y las partes salen de ``.aucove/cache/tasks/<n>.json``,
@@ -41,6 +43,7 @@ from typing import TYPE_CHECKING
 from ..config.base import to_policy
 from ..domain.paths import InvalidPath, OutsideRepo, canonical, classify
 from ..domain.permissions import Task, check_change
+from ..domain.tasks import Hold, busy_section
 from ..domain.text import same_login
 from ..domain.trailers import (
     DECLARABLE_USES,
@@ -58,7 +61,7 @@ from ..domain.trailers import (
 from ..forge.base import ForgeError
 from ..i18n import LANGS, Translator, translator
 from ..vcs.links import case_map, link_probe
-from .board import write_task_cache
+from .board import Expiry, refresh, write_task_cache
 from .check_path import case_insensitive, current_task, prepare
 from .gitwork import (
     MergeOutcome,
@@ -74,8 +77,9 @@ from .gitwork import (
     write_dropped,
 )
 from .fit import envelope_size
+from .holds import hold_details
 from .result import OpError, Result, WarningObj, make_warning, ok
-from .snapshot import task_branch
+from .snapshot import authz_from_base, task_branch
 from .steps import Steps
 from .workspace import merge_in_progress
 
@@ -208,7 +212,8 @@ class Work:
         return Task(self.number, self.me, self.state, frozenset(self.sections))
 
     def scope(self, snap: BaseSnapshot) -> Scope:
-        return Scope(self.number, self.me, self.staff, frozenset(self.sections), snap.roles.section_owner())
+        return Scope(self.number, self.me, self.staff, frozenset(self.sections), snap.roles.section_owner(),
+                     snap.corrections)
 
 
 def is_staff(snap: BaseSnapshot, login: str) -> bool:
@@ -534,17 +539,36 @@ def save_and_push(ctx: OpContext, git: Git, snap: BaseSnapshot, work: Work, t: T
     return integrate_and_push(ctx, git, snap, work, t, warnings)
 
 
-def renew(ctx: OpContext, work: Work, steps: Steps, *, offline: bool) -> None:
-    """Paso ``renew``: si la caché dice ``expired``, quita ``state:expired`` (reflejo)."""
+def renew(ctx: OpContext, work: Work, steps: Steps, t: Translator, warnings: list[WarningObj], *,
+          offline: bool) -> None:
+    """Paso ``renew``: si la caché dice ``expired``, quita ``state:expired`` (reflejo).
+
+    Un reclamo vencido ya no aparta sus partes: si otra persona trabaja en una, no se renueva y se
+    avisa (REQ-TASK-85). Es la única lectura de la forja de ``save``, y solo con la tarea vencida.
+    """
     if work.state != "expired":
         steps.skip("renew")
         return
     if offline:
         steps.skip("renew", "offline")
         return
-    done = steps.reflect("renew", lambda: ctx.forge().remove_label(work.number, EXPIRED))
-    if done is not None:  # el estado sin la etiqueta lo rehace status; aquí basta con que no venza
-        snap = ctx.base()
+    snap = ctx.base()
+
+    def apply() -> Hold | bool:
+        forge = ctx.forge()
+        if snap.corrections:
+            rows = refresh(forge, snap=snap, store=ctx.store(), now=ctx.inv.now()).board.tasks
+            busy = busy_section(authz_from_base(snap), work.number, work.me, work.sections, rows)
+            if busy is not None:
+                return busy
+        forge.remove_label(work.number, EXPIRED)
+        return True
+
+    done = steps.reflect("renew", apply)
+    if isinstance(done, Hold):
+        steps.skip("renew", "section_busy")
+        warnings.append(make_warning("W_CLAIM_NOT_RENEWED", t, details={"task": work.number, **hold_details(done)}))
+    elif done is not None:  # el estado sin la etiqueta lo rehace status; aquí basta con que no venza
         write_task_cache(ctx.store(), work.number, snap.project.forge_repo, claimant=work.me,
                          state="claimed", sections=work.sections, now=ctx.inv.now())
 
@@ -626,7 +650,7 @@ def run(ctx: OpContext, *, message: object = None, ai_use: object = None, ai_too
             pushed = steps.run("push", lambda: push(ctx, git, snap, work, t, warnings))
         else:
             steps.skip("push", "up_to_date")
-    renew(ctx, work, steps, offline=remote.offline)
+    renew(ctx, work, steps, t, warnings, offline=remote.offline)
     warnings.extend(steps.warnings(t))
     if remote.offline:  # sin push el reclamo no se renueva (W_CLAIM_EXPIRING, 05 §9.14)
         warnings.extend(_expiring(ctx, snap, work.number, t))
@@ -653,10 +677,8 @@ def _expiring(ctx: OpContext, snap: BaseSnapshot, number: int, t: Translator) ->
     cached = load_cached(ctx.store(), repo) if repo else None
     if cached is None:
         return []
-    days = snap.project.limits.get("claim_expiry_days", 14)
-    expiry = days if isinstance(days, int) and not isinstance(days, bool) and days > 0 else 14
     rows = [r for r in cached.tasks if r.number == number]
-    return expiring_warnings(t, rows, cached.login, ctx.inv.now(), expiry)
+    return expiring_warnings(t, rows, cached.login, ctx.inv.now(), Expiry.of(snap.project))
 
 
 def _fit_files(data: dict[str, object], warnings: list[WarningObj], t: Translator) -> None:

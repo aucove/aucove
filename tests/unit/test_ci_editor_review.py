@@ -236,6 +236,16 @@ def test_publish_error_exits_1(tmp_path: Path) -> None:
     assert run(w) == (1, {"conclusion": "failure", "reason": "missing"})
 
 
+def test_a_pr_to_another_base_is_not_evaluated(tmp_path: Path) -> None:
+    """La misma cabeza en otro PR, cuyo diff no muestra el LaTeX, no cambia el check del primero."""
+    w = make_world(tmp_path)
+    run(w)
+    w.forge.seed_branch("copia", w.head)
+    second = w.forge.seed_pull_request(files=[], head_branch="task/3", head_sha=w.head, base_branch="copia", author=DEPUTY)
+    assert run(w, pr=second.number) == (0, {"conclusion": "none", "reason": "other_base"})
+    assert check(w)[0] == "failure"
+
+
 def test_closed_pr_is_not_evaluated(tmp_path: Path) -> None:
     w = make_world(tmp_path)
     w.forge.update_pull_request(w.pr, state="closed")

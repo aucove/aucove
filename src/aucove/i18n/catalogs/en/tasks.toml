@@ -4,6 +4,10 @@
 
 [tasks.claim]
 comment = "**Claim of #{task}** by @{login}. Parts: {sections}."
+correction = "{mentions}: @{login} is going to correct {parts}. Their PR needs your approval to be merged. While the correction is in progress, nobody else can start a task there; if you would rather release it, use `{name} release {task}`."
+
+[tasks.propose]
+note = "@{owner}: @{login} suggests a change in {parts}, which you have in this task.\n\n**{title}**\n\n{body}\n\nDone when:\n\n{done}\n\nIf you agree, include it in this task."
 
 [tasks.release]
 comment = "**Release of #{task}** by @{login}."
@@ -38,6 +42,7 @@ parts = "Changes by part"
 part = "`{section}`: {files}"
 more = " and {n} more"
 no_parts = "No part: only the note and the decisions."
+correction = "It corrects a part that belongs to someone else, who also has to approve this PR: {parts}."
 ai = "AI use"
 ai_none = "No AI use."
 ai_uses = "Uses: {uses}. Tools: {tools}."
@@ -86,11 +91,14 @@ retire = "retire"
 warning = "{mentions}: task #{task} has had no activity for {idle} days; if this continues, it expires in {left} days. To renew it, save your work with `{name} save` or claim it again with `{name} claim {task}`."
 expired = "{mentions}: task #{task} expired after {idle} days without activity (`state:expired`). The `task/{task}` branch is still on the forge: its claimant renews it with `{name} save` or `{name} claim {task}`, and the lead decides whether to release it."
 activity = "There was activity on task #{task}; the {days}-day period starts again now."
+correction_warning = "{mentions}: the correction in task #{task} has had no activity for {idle} day(s). If this continues, it expires in {left} day(s) and the part becomes free for someone else. To renew it, save your work with `{name} save` or claim it again with `{name} claim {task}`."
+correction_expired = "{mentions}: the correction in task #{task} expired after {idle} days without activity (`state:expired`), and the part is free. The work is still on the `task/{task}` branch: whoever claimed it renews it with `{name} save` or `{name} claim {task}`, if nobody else is working there."
 
 [tasks.effect]
 claim_ref = "Create the claim commit and the `task/{task}` branch."
 assign = "Assign Issue #{task} to @{login}."
 claim_comment = "Create or update the claim comment."
+propose_note = "Leave the proposal as a comment on task #{task}, held by @{login}."
 renew = "Remove the `state:expired` label."
 checkout = "Switch to the `task/{task}` branch."
 cache = "Write the task cache."

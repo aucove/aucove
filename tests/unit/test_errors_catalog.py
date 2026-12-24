@@ -32,7 +32,7 @@ def test_errors_equal_schema_enum() -> None:
 def test_warnings_equal_schema_enum() -> None:
     assert errors.WARNINGS == frozenset(_enum("warning_code"))
     assert list(errors.WARNING_ORDER) == _enum("warning_code")
-    assert len(errors.WARNINGS) == 31
+    assert len(errors.WARNINGS) == 32  # W_CLAIM_NOT_RENEWED (D-74)
     assert "W_FORGE_ACTIONS_RESTRICTED" in errors.WARNINGS  # reservado por D-39
 
 

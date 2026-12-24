@@ -43,7 +43,7 @@ La v0.1 especifica lo necesario para construir y pilotear el **MVP en modo míni
 
 ## 3. Notas de diseño
 
-Cada nota resume una decisión de diseño: qué se decidió y por qué. Su identificador (D-01 a D-73 y DC-01 a DC-25) es estable: los capítulos, el código y las pruebas lo citan. Son tan normativas como los capítulos; si una nota y un capítulo difieren, el capítulo se corrige. Una nota reemplazada queda en una línea que remite a la que la reemplaza.
+Cada nota resume una decisión de diseño: qué se decidió y por qué. Su identificador (D-01 a D-74 y DC-01 a DC-25) es estable: los capítulos, el código y las pruebas lo citan. Son tan normativas como los capítulos; si una nota y un capítulo difieren, el capítulo se corrige. Una nota reemplazada queda en una línea que remite a la que la reemplaza.
 
 ### 3.1 Núcleo y distribución
 
@@ -149,15 +149,17 @@ Cada nota resume una decisión de diseño: qué se decidió y por qué. Su ident
 
 **D-14. Con `format: latex`, el PDF oficial sale del CI.** La compilación local es opcional, solo al entregar y nunca en cada edición. Con `format: none` no hay PDF: el registro oficial es la rama base con sus sellos (D-43, D-45).
 
-**D-19. Una tarea declara sus partes (`sections`).** Solo puede tocar las partes declaradas cuyo dueño es quien la reclamó (rutas `sections/<id>/**`), su nota y archivos nuevos de decisión. Una tarea reclamada por `lead` o `deputy` puede además tocar rutas de clase `lead` sin declararlas (06-permisos §2.2).
+**D-19. Una tarea declara sus partes (`sections`).** Solo puede tocar las partes que declara (rutas `sections/<id>/**`), su nota y archivos nuevos de decisión. Las partes son de quien la reclamó, o de otra persona en una corrección (D-74). Una tarea reclamada por `lead` o `deputy` puede además tocar rutas de clase `lead` sin declararlas (06-permisos §2.2).
 
-**DC-01. Alcance de tarea.** En v0.1 ninguna tarea toca partes ajenas (`sections/<id>/` de otro dueño; reservado, Q-TASK-4).
+**DC-01. Alcance de tarea.** Una tarea toca partes ajenas (`sections/<id>/` de otro dueño) solo como corrección, con la aprobación de su dueño (D-74).
+
+**D-74. Corregir la parte de otra persona.** En un equipo, quien ve un error en la parte de otra persona lo corrige y se lo muestra, y la dueña decide. Antes solo podía avisar: corregir una errata ajena costaba cuatro pasos y tres personas. (1) **Qué es:** una **corrección** es una tarea que declara al menos una parte cuyo dueño, según `roles.yaml` de la base, no es quien la reclama. No lleva etiqueta ni se declara aparte: se deduce de las partes y del reclamante. La puede hacer cualquier persona de `roles.yaml`, también el responsable. (2) **Aprobación:** además de la de siempre, la del dueño de cada parte ajena que toca el PR (R3 de 06-permisos §3.2). En `enforced` la exige el check requerido `aucove/owner-review` (09-ci §4.5), porque el dueño no es code owner; en `advisory` el check corre y no bloquea, y la auditoría lo registra. (3) **Sin aceptación previa:** una corrección cuyas partes son todas ajenas se reclama aunque la tarea siga en `proposed`, porque la dueña y el responsable deciden al final. Si además toca una parte propia, el responsable la acepta antes, como a cualquier tarea; si no, bastaría declarar una parte ajena para saltarse la aceptación. (4) **Una parte, una persona a la vez:** reclamar aparta la parte. Mientras otra persona trabaje en ella, nadie más empieza una tarea ahí, tampoco su dueño, y si dos empiezan a la vez queda una sola (04-tareas §2.3 y §3). El dueño puede liberar la corrección cuando quiera, y la reserva vence a los `limits.correction_expiry_days` (2) sin actividad. Si la parte está ocupada, la corrección se puede dejar anotada en la tarea de quien trabaja en ella (`task propose --note-in`). (5) **Qué no cambia:** los archivos de clase `lead` y `editor` siguen siendo solo de sus dueños. Quién escribió cada cambio ya no lo dice la carpeta, sino cada PR, que se sella con su autor (D-45), y los trailers del commit integrado. (6) **Proyectos creados antes:** un proyecto admite correcciones si su base tiene `.github/workflows/owner-review.yml`, el workflow que publica el check. Sin él, una parte ajena se sigue negando con `E_PERM_SECTION_NOT_OWNED`, así que subir de versión no le quita a nadie la garantía de que su parte no cambia sin su aprobación. Para tenerlo, el responsable corre `aucove init --regenerate` en una tarea posterior a la que sube la versión, y después `aucove init`, que exige el check (01-arquitectura §10.7). `validate` no lo pide como archivo obligatorio hasta el cierre de H4. Entró en H3 con el cambio de alcance de 12-mvp REQ-MVP-11 (Issue 51 del repositorio del framework), antes de los skills y los hooks de H4, que si no habrían programado la prohibición (REQ-MVP-13). Por DC-24, la especificación sigue en 0.1.
 
 **D-43. Partes con dueño y LaTeX opcional.** El centro del proyecto son los resultados de cada tarea (texto, código, datos derivados, figuras, tablas y notas), en la parte de cada investigador. Una parte es la unidad con un solo dueño; su identificador estable sigue siendo `section` (clase de ruta, trailer `Section`, clave `sections` de `roles.yaml` y códigos de error), y el texto visible dice «parte» (`es`) o «part» (`en`). Vive en `sections/<id>/`, con `figures/`, `tables/`, `analysis/`, `analysis/derived/`, `provenance.yaml` y `notes/`, opcional. `project.yaml: format` admite: (a) `latex`: manuscrito en `tex/`, compilado por el CI; el texto de cada parte va en `<id>.tex`, con su `pending.bib`, y las rutas de LaTeX empiezan con `../sections/<id>/`; (b) `none`: sin `tex/`, `bib/`, `.latexmkrc`, bloque `build`, `ci.pdf_retention_days` ni `ci.latexdiff`; el texto de cada parte va en `<id>.md`, que no se compila; el check requerido `aucove/build` termina en éxito con el motivo «sin manuscrito», las reglas de LaTeX y de bibliografía quedan en `skip`, y el lint de instrucciones IL05 e IL08 se aplica a los Markdown de las partes (10-seguridad §3.6). `markdown` y `quarto` siguen reservados como formatos compilados. La plantilla publicada es la variante `latex`, e `init --format none` produce la otra. El CI no fija `openin_any=p`: no tiene efecto desde TL2026, y en imágenes anteriores impide `../`.
 
 **D-55. Esquema del artículo por defecto y subpartes.** La plantilla trae 8 partes, en este orden: resumen, introducción, antecedentes y trabajo previo, marco teórico, propuesta y metodología, experimentos, análisis de resultados y conclusiones (`abstract`, `introduction`, `background`, `theory`, `methodology`, `experiments`, `results` y `conclusions`, con títulos localizados), en los dos formatos. Con LaTeX, el resumen no es una sección del artículo sino un bloque, con el entorno `abstract` de la clase (D-56). Es el esquema por defecto: el responsable agrega, quita, renombra o reordena partes en `roles.yaml` y las reparte antes de empezar (alta y retiro en 02-convencion §4.2.1). Cada parte tiene un solo dueño, y una persona puede tener varias. Si una sección del artículo necesita varios autores, se divide en subpartes, cada una con su dueño (por ejemplo, `experiments-a` y `experiments-b`), y con LaTeX el editor las agrupa en su sección (D-56).
 
-**D-56. Editor del artículo (`editor`).** Con `format: latex`, una persona cuida que el artículo se lea como un solo texto. (1) **Quién:** se declara en `roles.yaml` con la clave de nivel superior `editor` (un `login` de `people`, de cualquier rol); si no se declara, es el responsable. Con `format: none` no hay editor. (2) **Sus archivos** (clase de ruta `editor`, §5.2): el esqueleto del artículo (`tex/main.tex`, `tex/preamble.tex`, `tex/notation.tex` y `bib/references.bib`), un archivo de enlace por sección del artículo, `tex/outline/<id>.tex` (el título de la sección, su entrada, el orden de sus partes y las transiciones), o por bloque, como el resumen, que en lugar del título lleva un solo entorno, y la guía del artículo, `tex/guide.md`. Las partes no llevan el `\section` de su sección: lo pone el archivo de enlace (gramática en 02-convencion). (3) **No modifica las partes de otros:** revisa los PR que tocan el LaTeX y pide cambios al dueño de cada parte, para que la evidencia de quién escribió cada parte siga limpia (D-45). (4) **Su aprobación es obligatoria en los PR que tocan el LaTeX** (los `.tex` y `pending.bib` de las partes y sus propios archivos), con el check requerido `aucove/editor-review` (09-ci), que pasa si el PR no toca LaTeX o si el editor aprobó la cabeza actual. Si el autor del PR es el editor, basta la aprobación del responsable o del suplente. (5) **Cómo guía al modelo:** la guía del artículo dice qué cubre cada sección y cada parte, y fija la notación, la terminología y el tono; todas las sesiones la reciben en su contexto. El skill de edición (`editar-articulo` / `edit-article`, §5.8) detecta repeticiones, huecos y notación inconsistente, redacta las transiciones y prepara los cambios que el editor pedirá a cada dueño. Las citas entran por el `pending.bib` de cada parte, y el editor las pasa a `bib/references.bib`.
+**D-56. Editor del artículo (`editor`).** Con `format: latex`, una persona cuida que el artículo se lea como un solo texto. (1) **Quién:** se declara en `roles.yaml` con la clave de nivel superior `editor` (un `login` de `people`, de cualquier rol); si no se declara, es el responsable. Con `format: none` no hay editor. (2) **Sus archivos** (clase de ruta `editor`, §5.2): el esqueleto del artículo (`tex/main.tex`, `tex/preamble.tex`, `tex/notation.tex` y `bib/references.bib`), un archivo de enlace por sección del artículo, `tex/outline/<id>.tex` (el título de la sección, su entrada, el orden de sus partes y las transiciones), o por bloque, como el resumen, que en lugar del título lleva un solo entorno, y la guía del artículo, `tex/guide.md`. Las partes no llevan el `\section` de su sección: lo pone el archivo de enlace (gramática en 02-convencion). (3) **Su papel no le da las partes de otros:** revisa los PR que tocan el LaTeX y pide cambios al dueño de cada parte. Si quiere corregir algo él mismo, lo hace como cualquier persona del equipo, con la aprobación del dueño (D-74). (4) **Su aprobación es obligatoria en los PR que tocan el LaTeX** (los `.tex` y `pending.bib` de las partes y sus propios archivos), con el check requerido `aucove/editor-review` (09-ci), que pasa si el PR no toca LaTeX o si el editor aprobó la cabeza actual. Si el autor del PR es el editor, basta la aprobación del responsable o del suplente. (5) **Cómo guía al modelo:** la guía del artículo dice qué cubre cada sección y cada parte, y fija la notación, la terminología y el tono; todas las sesiones la reciben en su contexto. El skill de edición (`editar-articulo` / `edit-article`, §5.8) detecta repeticiones, huecos y notación inconsistente, redacta las transiciones y prepara los cambios que el editor pedirá a cada dueño. Las citas entran por el `pending.bib` de cada parte, y el editor las pasa a `bib/references.bib`.
 
 **D-57. Uso individual (`mode: individual`).** Un proyecto puede ser de una sola persona: `project.yaml: mode: individual` (por defecto, `group`), que pone `init --individual`. `roles.yaml` tiene solo al responsable, que también es el editor (D-56); con más personas, `validate` da error hasta que se vuelve a `mode: group`, para que nadie relaje los controles por accidente. El flujo es el mismo, pero sin aprobación: el ruleset `aucove-base` no exige aprobaciones ni la revisión de code owners, `aucove/editor-review` pasa solo, y la persona integra en la web en cuanto pasan los checks requeridos. No hacen falta suplente ni bypass (D-17 no aplica). Para pasar a grupo se agregan personas, se cambia a `mode: group` y se actualiza el ruleset (06-permisos).
 
@@ -205,7 +207,7 @@ Cada nota resume una decisión de diseño: qué se decidió y por qué. Su ident
 
 **DC-14. Versión del núcleo en CI.** El pin se lee del `project.yaml` de la base. Un job aparte, sin permisos de escritura, corre `generated-sync`, `roles-sync` y `schemas` con el `core_pin` del PR cuando difiere y satisface el rango `core` de la base.
 
-**DC-18. Revisión con modelo y disparadores privilegiados.** La revisión con modelo queda fuera de la plantilla v0.1; 09-ci §8 es especificación reservada, y las claves `ci.model_review.*` existen en el esquema, sin modelo por defecto. En SB06, `pull_request_target` solo se admite en `validate.yml`, `seal.yml` (D-45) y `editor-review.yml` (D-56; 09-ci §4.5), y `workflow_run` solo en `editor-review.yml`.
+**DC-18. Revisión con modelo y disparadores privilegiados.** La revisión con modelo queda fuera de la plantilla v0.1; 09-ci §8 es especificación reservada, y las claves `ci.model_review.*` existen en el esquema, sin modelo por defecto. En SB06, `pull_request_target` solo se admite en `validate.yml`, `seal.yml` (D-45), `owner-review.yml` (D-74; 09-ci §4.5) y `editor-review.yml`, su antecesor, que conservan los proyectos creados antes de D-74; y `workflow_run`, solo en los dos últimos.
 
 **DC-20. Gramática única de marcadores** (§5.14), con una sola excepción: `aucove:session` en las notas.
 
@@ -276,6 +278,7 @@ Cada nota resume una decisión de diseño: qué se decidió y por qué. Su ident
 | Parte (en la prosa de v0.1, también «sección») | `section` | Unidad del proyecto con **un** dueño. Su carpeta, `sections/<id>/`, reúne texto, código, datos derivados, figuras, tablas y notas. `id` en kebab-case ASCII. El texto visible dice «parte» (`es`) o «part» (`en`), y la carpeta conserva el identificador estable (D-43). |
 | Tarea | `task` | Issue de la forja con la etiqueta `task`. Su identificador es el número del Issue (`<n>`). |
 | Reclamo | `claim` | Existencia de la ref `refs/heads/task/<n>`, creada por quien reclama. |
+| Corrección | `correction` | Tarea que declara al menos una parte que no es de quien la reclama. Necesita la aprobación del dueño de cada parte ajena que toca (D-74). |
 | Entrega | `submission` | PR de la tarea marcado como listo para revisión. |
 | Revisión | `review` | Revisión del PR en la forja: aprobar o pedir cambios. |
 | Integración | `merge` | Fusión del PR en la rama base. Solo la hace un humano, en la web de la forja. |
@@ -323,7 +326,7 @@ El nombre es `aucove` (D-03). DEBE vivir en un único módulo del código (01-ar
 Clases de ruta (qué significa cada una: 02-convencion; quién puede hacer qué con cada clase: 06-permisos):
 
 - `lead`: solo la modifica el responsable (o el suplente, en su nombre).
-- `section`: la modifica el dueño de la parte.
+- `section`: la modifica el dueño de la parte u otra persona en una corrección, con su aprobación (D-74).
 - `editor`: la modifica el editor del artículo o, si no se declara, el responsable (D-56). Solo existe con `format: latex`.
 - `append`: cualquiera PUEDE **agregar** archivos nuevos; nadie modifica ni borra los existentes.
 - `task`: la modifica quien tiene el reclamo de la tarea `<n>`.
@@ -413,7 +416,7 @@ H = operación solo humana (D-09): no se expone por MCP y en la CLI exige TTY y 
 | `aucove task accept <n>` | — | `lead` / `deputy` | H | sí |
 | `aucove task cancel <n>` | — | `lead` / `deputy` | H | sí |
 | `aucove claim <n>` | `claim_task` | `researcher` / `lead` | | sí |
-| `aucove release <n>` | `release_task` | dueño del reclamo / `lead` | | sí |
+| `aucove release <n>` | `release_task` | dueño del reclamo / `lead` / en una corrección, el dueño de la parte (D-74) | | sí |
 | `aucove save` | `save_work` | dueño del reclamo | | sí |
 | `aucove update` | `update_branch` | dueño del reclamo | | sí |
 | `aucove switch <n>` | `switch_task` | dueño del reclamo | | sí |
@@ -424,7 +427,7 @@ H = operación solo humana (D-09): no se expone por MCP y en la CLI exige TTY y 
 | `aucove direction propose` | `propose_direction` | cualquiera | | sí |
 | `aucove review list` | `list_reviews` | `lead` / `deputy` / dueños | | sí |
 | `aucove review show <pr>` | `prepare_review` | `lead` / `deputy` / dueños | | sí |
-| `aucove review approve <pr>` | — | `lead` / `deputy` | H | sí |
+| `aucove review approve <pr>` | — | `lead` / `deputy` / `editor` (D-56) / dueño de una parte ajena que toca el PR (D-74) | H | sí |
 | `aucove review request-changes <pr>` | — | `lead` / `deputy` / dueño | H | sí |
 | `aucove hook <evento>` | — | la puerta (interno) | | sí |
 | `aucove mcp --stdio` | — | la puerta (interno) | | sí |
@@ -435,6 +438,7 @@ H = operación solo humana (D-09): no se expone por MCP y en la CLI exige TTY y 
 | `aucove ci pin-plan` | — | CI (interno) | | sí |
 | `aucove ci seal` | — | CI (interno) | | sí |
 | `aucove ci editor-review` | — | CI (interno) | | sí (desde H3; D-56) |
+| `aucove ci owner-review` | — | CI (interno) | | sí (desde H3; D-74) |
 | `aucove ci review-context` | — | CI (interno) | | reservado |
 | `aucove upgrade` | — | `lead` | | reservado |
 | `aucove report ai-use`, `aucove report credit` | — | `lead` | | reservado |
@@ -494,10 +498,10 @@ El formato y la semántica los define 11-trazabilidad. Los nombres son: `Task`, 
 
 Autoridad: 09-ci (workflows y checks) y 06-permisos (rulesets).
 
-- **Checks requeridos** (perfil `enforced`): `aucove/build`, `aucove/validate` y, con `format: latex`, `aucove/editor-review` (D-56).
+- **Checks requeridos** (perfil `enforced`): `aucove/build`, `aucove/validate`, `aucove/owner-review` (D-74) y, con `format: latex`, `aucove/editor-review` (D-56).
 - **Checks informativos:** `aucove/build-compile`, `aucove/validate-pin`, `aucove/base-validate`, `aucove/base-audit`, `aucove/base-report`, `aucove/expire-claims`, `aucove/seal-submission`, `aucove/seal-integration`. Reservado: `aucove/model-review`.
 - **Artefactos de evidencia:** `evidence-submission-<sha>-a<n>` y `evidence-integration-<sha>-a<n>` (09-ci §7.4).
-- **Workflows de la plantilla:** `.github/workflows/{build,compile,validate,seal,main-broken,expire-claims}.yml` y, con `format: latex`, `editor-review.yml` y `editor-review-trigger.yml` (D-56; 09-ci §4.5). Reservado: `model-review.yml`.
+- **Workflows de la plantilla:** `.github/workflows/{build,compile,validate,seal,main-broken,expire-claims,owner-review,owner-review-trigger}.yml` (D-74; 09-ci §4.5). Los proyectos creados antes de D-74 pueden conservar `editor-review.yml` y `editor-review-trigger.yml` (D-56). Reservado: `model-review.yml`.
 - **Rulesets que crea `init`:** `aucove-base` (rama base), `aucove-task-branches` (`refs/heads/task/*`, solo `non_fast_forward`) y `aucove-workflows` (push ruleset sobre `.github/workflows/**`, si la forja lo admite).
 - **Environment de la plantilla:** `aucove-evidence`, con el secreto `AUCOVE_EVIDENCE_KEY` (la llave privada del proyecto) y la rama base como única regla de despliegue. Solo lo declara el job `integration` de `seal.yml` (D-72; 09-ci REQ-CI-61).
 - **Environment reservado:** `model-review`.

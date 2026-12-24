@@ -5,10 +5,13 @@
 Solo humana y sin MCP (D-09). Tres caminos:
 
 ``init --regenerate`` (01 REQ-ARCH-87)
-    Exige que la versión instalada sea ``core_pin`` (``E_CONFIG_CORE_MISMATCH``), no llama a la
-    forja y solo escribe en el árbol de trabajo los archivos ``generated``
-    (``init_files.plan_generated``). Actor: el ``lead`` de la base, por la identidad en caché.
-    Si algo cambió, ``W_STATE_INIT_FILES_PENDING``: se entrega desde una tarea del responsable.
+    Exige que la versión instalada sea el ``core_pin`` del árbol (``E_CONFIG_CORE_MISMATCH``), el que
+    acaba de subir el responsable en su tarea, no llama a la forja y solo escribe en el árbol de
+    trabajo los archivos ``generated`` (``init_files.plan_generated``). Si la base ya corre esta
+    versión, crea además los workflows de la plantilla que falten: antes no, porque el
+    ``validate`` de la versión anterior podría rechazarlos (10-seguridad SB06). Actor: el ``lead``
+    de la base, por la identidad en caché. Si algo cambió, ``W_STATE_INIT_FILES_PENDING``: se
+    entrega desde una tarea del responsable.
 
 ``init``
     1. Lecturas. ``forge.repo`` sale de ``origin`` (en un repo recién creado, ``project.yaml``
@@ -34,6 +37,7 @@ Solo humana y sin MCP (D-09). Tres caminos:
        Actions (§4.3, con la política de REQ-PERM-56), colaboradores (§4.4), etiquetas (§4.5),
        archivos (commit con ``AI-Use: none`` y push a la base), rulesets (solo en ``enforced``:
        §4.7, §4.7b y REQ-PERM-59 con ``mode: individual``) y la verificación de REQ-PERM-38.
+       ``aucove/owner-review`` se exige solo si la base ya tiene su workflow (00-marco D-74).
        Los ajustes de la organización solo se informan (§4.10).
     6. La tarea de preparación (00-marco D-70): si el repositorio no tiene tareas y la
        preparación queda pendiente en el árbol que deja ``init`` (REQ-OPS-69), crea la tarea del
@@ -73,7 +77,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from .. import _meta
 from ..config.datafiles import license_text, spdx_licenses, spdx_version
 from ..config.project import parse_project
-from ..domain.checks import required_checks
+from ..domain.checks import OWNER_REVIEW, OWNER_REVIEW_WORKFLOW, required_checks
 from ..domain.licenses import ALL_RIGHTS_RESERVED, CATEGORIES, LICENSE_ID, OPTIONS, LicenseSet, is_open, suggested
 from ..domain.taskbody import render_task_body
 from ..domain.compat import same_version
@@ -250,7 +254,9 @@ def _regenerate(ctx: OpContext) -> Result:
     assert project is not None
     git = ctx.git()
     snap = ctx.base()
-    cfg = snap.project
+    tree = worktree(project.root, git=git)
+    read, _exists = tree_reader(tree)
+    cfg = _tree_project(read)  # el core_pin que sube la tarea; quién puede hacerlo lo dice la base (D-08)
     lang = translator(cfg.language) if cfg.language in LANGS else ctx.t()
     if not same_version(_meta.__version__, cfg.core_pin):
         raise OpError("E_CONFIG_CORE_MISMATCH",
@@ -261,9 +267,8 @@ def _regenerate(ctx: OpContext) -> Result:
     person = snap.roles.identify(ident.login, ident.id).person
     if person is None or not same_login(person.login, snap.roles.lead):
         raise OpError("E_PERM_ROLE_REQUIRED", details={"login": ident.login, "required_role": ["lead"]})
-    tree = worktree(project.root, git=git)
-    read, _exists = tree_reader(tree)
-    changes = plan_generated(read, tree.entries().keys(), t=lang)
+    base_runs_it = same_version(_meta.__version__, snap.project.core_pin)
+    changes = plan_generated(read, tree.entries().keys(), t=lang, workflows=base_runs_it)
     check_targets(project.root, [c.path for c in changes if c.action != "deleted"], tree.entries())
     steps = Steps(ctx, OP, REGENERATE_STEPS, deadline_s=None)  # 05 REQ-OPS-22: init no tiene plazo
     if steps.dry_run:
@@ -278,6 +283,12 @@ def _regenerate(ctx: OpContext) -> Result:
         warnings.append(make_warning("W_STATE_INIT_FILES_PENDING", ctx.t(), details={"paths": [c.path for c in changes]}))
     else:
         steps.skip("files", "unchanged")
+    pending = [lang("init.pending.regenerate")] if changes else []
+    if cfg.mode != "individual" and not snap.corrections:  # D-74: lo que falta para admitir correcciones
+        if _planned(OWNER_REVIEW_WORKFLOW, read, changes) is not None:
+            pending.append(lang("init.pending.owner_review_init", name=_meta.NAME, check=OWNER_REVIEW))
+        elif not base_runs_it:
+            pending.append(lang("init.pending.owner_review_regenerate", name=_meta.NAME, path=OWNER_REVIEW_WORKFLOW))
     data = {
         "repo": cfg.forge_repo,
         "profile": _cached_profile(ctx),
@@ -287,7 +298,7 @@ def _regenerate(ctx: OpContext) -> Result:
         "protections": [],
         "pushed": False,
         "setup_task": None,  # --regenerate no llama a la forja (REQ-ARCH-87)
-        "pending_steps": [lang("init.pending.regenerate")] if changes else [],
+        "pending_steps": pending,
     }
     return ok(OP, data, warnings)
 
@@ -581,10 +592,13 @@ def _configure(ctx: OpContext, start: _Start, current: Any, forge: ForgeAdapter,
         license_texts=license_texts,
         year=ctx.inv.now().year,
     )
-    plan = plan_files(read, start.paths, choices, t=lang)
-    roles = plan.roles
     # con --repo la base todavía no existe: el primer push la crea, y no hay política de la base (D-08)
     protected = fresh is None and caps.base_rules is not None and caps.base_rules.source != "none"
+    # Los archivos se entregan en un PR que valida la versión de la base: si es otra, sus reglas pueden
+    # no admitir un workflow nuevo (10-seguridad SB06), y se agrega en una tarea posterior (01 §10.7)
+    older = protected and not same_version(_meta.__version__, ctx.base().project.core_pin)
+    plan = plan_files(read, start.paths, choices, t=lang, workflows=not older)
+    roles = plan.roles
     if not same_login(roles.lead, ident.login):
         raise OpError("E_PERM_ROLE_REQUIRED", details={"login": ident.login, "required_role": ["lead"]})
     if protected and not same_login(ctx.base().roles.lead, ident.login):  # D-08: la política de la base
@@ -648,9 +662,17 @@ def _configure(ctx: OpContext, start: _Start, current: Any, forge: ForgeAdapter,
     else:
         steps.skip("files", "unchanged")
         steps.skip("push", "unchanged")
+    owner_review = _planned(OWNER_REVIEW_WORKFLOW, read, plan.changes) is not None if pushed \
+        else bool(git.ls_tree(f"refs/remotes/origin/{base}", [OWNER_REVIEW_WORKFLOW]))
+    if group and not owner_review:  # 00-marco D-74: sin el workflow en la base, el check nunca llegaría
+        key = "init" if _planned(OWNER_REVIEW_WORKFLOW, read, plan.changes) is not None else "regenerate" if older \
+            else "missing"
+        st.pending.append(lang(f"init.pending.owner_review_{key}", name=_meta.NAME, path=OWNER_REVIEW_WORKFLOW,
+                               check=OWNER_REVIEW))
     if enforced:
-        steps.run("rulesets", lambda: _rulesets(st, admin, caps, plan, ident.login, bypass, write))
-        steps.run("verify", lambda: _verify(admin, base, plan))
+        checks = required_checks(plan.project.format, corrections=owner_review)
+        steps.run("rulesets", lambda: _rulesets(st, admin, caps, plan, ident.login, bypass, write, checks))
+        steps.run("verify", lambda: _verify(admin, base, plan, checks))
     else:
         for name in (BASE_RULESET, TASK_RULESET, WORKFLOWS_RULESET):
             st.protection(f"ruleset:{name}", "unsupported", "advisory")
@@ -971,10 +993,9 @@ def _commit_push(git: Git, base: str, changes: Sequence[Change], lang: Translato
 
 
 def _rulesets(st: _Run, admin: ForgeAdmin, caps: Capabilities, plan: FilePlan, lead: str, bypass: bool,
-              write: _Writer) -> None:
+              write: _Writer, checks: Sequence[str]) -> None:
     """06 §4.7 y §4.7b, como última protección (REQ-PERM-26); con ``mode: individual``, REQ-PERM-59."""
     individual = plan.project.mode == "individual"
-    checks = required_checks(plan.project.format)
     lead_id = admin.user_id(lead) if (bypass or caps.push_rulesets) else None
     wanted = [
         (BASE_RULESET, base_ruleset(caps.default_branch, checks=checks, individual=individual,
@@ -995,10 +1016,9 @@ def _rulesets(st: _Run, admin: ForgeAdmin, caps: Capabilities, plan: FilePlan, l
         st.protection(f"ruleset:{name}", "applied")
 
 
-def _verify(admin: ForgeAdmin, base: str, plan: FilePlan) -> None:
+def _verify(admin: ForgeAdmin, base: str, plan: FilePlan, checks: Sequence[str]) -> None:
     """REQ-PERM-38: las reglas efectivas de la base tienen todo lo de §4.7."""
-    missing = missing_rules(admin.branch_rules(base), checks=required_checks(plan.project.format),
-                            individual=plan.project.mode == "individual")
+    missing = missing_rules(admin.branch_rules(base), checks=checks, individual=plan.project.mode == "individual")
     if missing:
         raise OpError("E_FORGE_CAPABILITY_MISSING", details={"reason": "rules_not_applied", "missing": missing})
 

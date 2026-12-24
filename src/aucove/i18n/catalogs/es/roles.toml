@@ -46,6 +46,7 @@ outside_task_notes = "Las notas de sesión no se editan durante la sesión: las 
 outside_task_other = "La ruta no está dentro del alcance de la tarea #{task}."
 append_only = "La decisión ya existe en la rama base: las decisiones no se modifican ni se borran."
 section_not_owned = "La parte {section} es de @{owner}."
+correction = "La parte {section} es de @{owner}: esta tarea la corrige, y su PR necesitará la aprobación de esa persona."
 lead_only_path = "Solo el responsable o el suplente pueden cambiar esta ruta."
 editor_only_path = "Solo el editor del artículo puede cambiar esta ruta."
 policy_unavailable = "No hay una política válida de la rama base."

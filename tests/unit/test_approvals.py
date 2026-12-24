@@ -15,6 +15,9 @@ from aucove.domain.approvals import (
     ReviewState,
     editor_verdict,
     evaluate_approvals,
+    foreign_parts,
+    last_approval_at,
+    owner_verdict,
     qualifying_approvers,
     required_approvals,
     review_role,
@@ -51,6 +54,61 @@ def test_r2_is_the_declared_editor_when_latex_is_touched() -> None:
     no_latex = ApprovalPolicy(("ana", "bruno"), "dario", False, False)
     assert required_approvals("carla", True, no_latex) == [frozenset({"ana", "bruno"})]
     assert qualifying_approvers("carla", True, EDITOR) == {"ana", "bruno", "dario"}
+
+
+OWNERS = {"introduction": "ana", "methods": "carla", "results": "Bruno"}
+
+
+def test_foreign_parts() -> None:
+    assert foreign_parts("dario", ["results", "methods", "results"], OWNERS) == {"methods": "carla", "results": "Bruno"}
+    assert foreign_parts("CARLA", ["methods", "results"], OWNERS) == {"results": "Bruno"}
+    assert foreign_parts("carla", ["methods"], OWNERS) == foreign_parts("dario", ["nueva"], OWNERS) == {}
+
+
+def test_r3_is_the_owner_of_each_part_of_someone_else() -> None:
+    """00-marco D-74: cada dueño, además de R1; el suplente que es dueño cumple los dos."""
+    r1 = frozenset({"ana", "bruno"})
+    assert required_approvals("dario", True, GROUP, ["carla"]) == [r1, frozenset({"carla"})]
+    assert required_approvals("dario", True, ApprovalPolicy(("ana",), None, True, True), ["carla"]) == []
+    one = [review("ana", "APPROVED")]
+    missing = evaluate_approvals("dario", HEAD, False, one, GROUP, ["carla"])
+    assert not missing.ok and missing.missing == (("carla",),) and missing.required_from == ("carla",)
+    both = [*one, review("Carla", "APPROVED")]
+    assert evaluate_approvals("dario", HEAD, False, both, GROUP, ["carla"]).ok
+    assert evaluate_approvals("dario", HEAD, False, [review("bruno", "APPROVED")], GROUP, ["Bruno"]).ok
+    assert not evaluate_approvals("dario", HEAD, False, [review("carla", "APPROVED")], GROUP, ["carla"]).ok  # falta R1
+    refused = [review("ana", "APPROVED"), review("carla", "CHANGES_REQUESTED", minutes=1)]
+    assert evaluate_approvals("dario", HEAD, False, refused, GROUP, ["carla"]).blocking == ("carla",)
+    assert evaluate_approvals("dario", HEAD, False, refused, GROUP).ok  # sin tocar su parte, no bloquea
+    late = [review("ana", "APPROVED"), review("carla", "APPROVED", minutes=9)]
+    assert last_approval_at("dario", HEAD, False, late, GROUP, ["carla"]) == T0 + timedelta(minutes=9)
+
+
+@pytest.mark.parametrize(("author", "sections", "reviews", "passed", "reason", "parts"), [
+    ("carla", ["methods"], [], True, "no_foreign", ()),
+    ("dario", [], [], True, "no_foreign", ()),
+    ("dario", ["methods"], [], False, "missing", (("methods", "carla"),)),
+    ("dario", ["methods"], [("ana", "APPROVED", HEAD)], False, "missing", (("methods", "carla"),)),
+    ("dario", ["methods"], [("carla", "APPROVED", OLD)], False, "missing", (("methods", "carla"),)),
+    ("dario", ["methods"], [("CARLA", "APPROVED", HEAD)], True, "approved", (("methods", "carla"),)),
+    ("dario", ["methods"], [("carla", "APPROVED", HEAD), ("carla", "COMMENTED", HEAD)], True, "approved",
+     (("methods", "carla"),)),
+    ("dario", ["methods"], [("carla", "APPROVED", HEAD), ("carla", "DISMISSED", HEAD)], False, "missing",
+     (("methods", "carla"),)),
+    ("dario", ["methods", "results"], [("carla", "APPROVED", HEAD)], False, "missing", (("results", "Bruno"),)),
+    ("dario", ["methods", "results"], [("bruno", "CHANGES_REQUESTED", OLD)], False, "changes_requested",
+     (("results", "Bruno"),)),  # un pedido de cambios bloquea aunque sea de una cabeza anterior
+    ("dario", ["methods", "results"], [("carla", "APPROVED", HEAD), ("bruno", "APPROVED", HEAD)], True, "approved",
+     (("methods", "carla"), ("results", "Bruno"))),
+])
+def test_owner_verdict(author: str, sections: list[str], reviews: list[tuple[str, str, str]], passed: bool, reason: str,
+                       parts: tuple[tuple[str, str], ...]) -> None:
+    """La decisión de ``aucove/owner-review`` (09-ci REQ-CI-62)."""
+    found = [review(who, state, sha, minutes=i) for i, (who, state, sha) in enumerate(reviews)]
+    verdict = owner_verdict(author, HEAD, foreign_parts(author, sections, OWNERS), found, GROUP)
+    assert (verdict.passed, verdict.reason, verdict.parts) == (passed, reason, parts)
+    solo = ApprovalPolicy(("ana",), None, True, True)
+    assert owner_verdict(author, HEAD, foreign_parts(author, sections, OWNERS), found, solo).reason == "individual"
 
 
 def test_evaluate_counts_only_approvals_on_the_head() -> None:

@@ -8,10 +8,10 @@ Sobre el render de la plantilla en ``en`` y en ``es`` (no sobre las fuentes con
 - Las líneas ``aucove …`` de los workflows son exactamente ``WORKFLOW_COMMANDS``, las
   que ejecuta ``test_template_ci``. Con ``AUCOVE_SPEC_DIR``, también coinciden con los
   bloques de 09-ci §3.2, §3.3, §4.3, §4.5, §6, §7.1 y §7.4.
-- Desde H3, el render trae también el vencimiento y la base rota (09-ci §6 y §7.1) y, con
-  ``latex``, los dos workflows del editor del artículo (§4.5): el cableado, las acciones y
-  actionlint los cubren igual. Un subcomando que todavía no existe (``PENDING_COMMANDS``;
-  desde 5d, ninguno) tiene que seguir sin existir; cuando llegue, sale de esa lista.
+- Desde H3, el render trae también el vencimiento y la base rota (09-ci §6 y §7.1) y los dos
+  workflows de las aprobaciones de los dueños (§4.5): el cableado, las acciones y actionlint los
+  cubren igual. Un subcomando que todavía no existe (``PENDING_COMMANDS``; desde 5d, ninguno)
+  tiene que seguir sin existir; cuando llegue, sale de esa lista.
 - Cableado estructural de D-37, en los cuatro workflows de H2 (también ``seal.yml``): cada
   ``needs.*.outputs.*``, ``steps.*.outputs.*`` y ``jobs.*.outputs.*`` citado existe; cada
   artefacto que se baja lo sube, con el mismo nombre, un job del que depende, y cada job de
@@ -53,11 +53,10 @@ from tests.e2e.conftest import (
 WORKFLOWS = ".github/workflows"
 # 12-mvp §1.2; seal.yml es obligatorio desde H2 (D-36 y D-50 c). En orden alfabético.
 H2_WORKFLOWS: tuple[str, ...] = ("build.yml", "compile.yml", "seal.yml", "validate.yml")
-# De H3 (12-mvp §1.2): el vencimiento y la base rota y, solo con latex, los del editor del
-# artículo (09-ci §4.5; D-56).
+# De H3 (12-mvp §1.2): el vencimiento, la base rota y las aprobaciones de los dueños (09-ci §4.5; D-74).
 H3_WORKFLOWS: tuple[str, ...] = ("expire-claims.yml", "main-broken.yml")
-EDITOR_WORKFLOWS: tuple[str, ...] = ("editor-review-trigger.yml", "editor-review.yml")
-TEMPLATE_WORKFLOWS: tuple[str, ...] = tuple(sorted(H2_WORKFLOWS + H3_WORKFLOWS + EDITOR_WORKFLOWS))
+OWNER_WORKFLOWS: tuple[str, ...] = ("owner-review-trigger.yml", "owner-review.yml")
+TEMPLATE_WORKFLOWS: tuple[str, ...] = tuple(sorted(H2_WORKFLOWS + H3_WORKFLOWS + OWNER_WORKFLOWS))
 # Acciones que usan los workflows de la plantilla (00-marco D-39; 06-permisos §4.3).
 D39_ACTIONS: frozenset[str] = frozenset(
     {"actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv"}

@@ -95,6 +95,9 @@ class Policy:
     # Editor del artículo declarado en roles.yaml (00-marco D-56), solo con format: latex
     # (03 REQ-SCHEMA-95). None: los archivos de clase editor los cambian lead y deputy.
     editor: str | None = None
+    # El proyecto admite correcciones (00-marco D-74): una tarea puede declarar la parte de otra
+    # persona, y su PR necesita la aprobación del dueño. Sin esto, la parte ajena se niega.
+    corrections: bool = False
 
     def __post_init__(self) -> None:
         shown: dict[str, str] = {k.lower(): v for k, v in self.display.items()}
@@ -136,7 +139,8 @@ class Decision:
     section: str | None = None
     owner: str | None = None
     confirm: bool = False
-    requires_approval_of: frozenset[str] = frozenset()  # reservado; siempre vacío en v0.1
+    # Dueño de la parte ajena que toca una corrección (00-marco D-74): su aprobación hace falta en el PR
+    requires_approval_of: frozenset[str] = frozenset()
     warning: str | None = None
 
 
@@ -244,9 +248,12 @@ def _check_path(
         owner = pol.sections[sec]
         if sec not in task.sections:
             return deny("E_PERM_OUTSIDE_TASK", owner)
-        if owner != who:
+        if owner == who:
+            return Decision(True, None, rel, cls, sec, pol.shown(owner))
+        if not pol.corrections:
             return deny("E_PERM_SECTION_NOT_OWNED", owner)
-        return Decision(True, None, rel, cls, sec, pol.shown(owner))
+        shown = pol.shown(owner) or owner  # una corrección (00-marco D-74)
+        return Decision(True, None, rel, cls, sec, shown, requires_approval_of=frozenset({shown}))
     if cls == "editor":  # paso 12b, desde H3 (02 §3.3 R6a; 00-marco D-56)
         if who not in pol.editors:
             return deny("E_PERM_EDITOR_ONLY_PATH", pol.editor or pol.lead)

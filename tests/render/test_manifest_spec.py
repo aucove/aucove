@@ -70,12 +70,13 @@ SPEC_ROWS: list[tuple[tuple[str, ...], frozenset[str]]] = [
 
 # Hitos de 12-mvp §1.2 por ruta concreta; el resto de rutas de la plantilla van en H2.
 # 09-ci §2: vencimiento (expire-claims) y main-broken en H3.
-# Los del editor del artículo (09-ci §4.5; D-56) son de H3 y solo van con format: latex.
-EDITOR_WORKFLOWS = {".github/workflows/editor-review.yml", ".github/workflows/editor-review-trigger.yml"}
+# Los de las aprobaciones de los dueños y del editor (09-ci §4.5; D-56 y D-74) son de H3, y
+# conv.tree.missing no los exige hasta el cierre de H4.
+OWNER_WORKFLOWS = {".github/workflows/owner-review.yml", ".github/workflows/owner-review-trigger.yml"}
 MILESTONE_OVERRIDES = {
     ".github/workflows/main-broken.yml": "H3",
     ".github/workflows/expire-claims.yml": "H3",
-    **{path: "H3" for path in EDITOR_WORKFLOWS},
+    **{path: "H3" for path in OWNER_WORKFLOWS},
     ".mcp.json": "H3",
     ".claude/settings.json": "H4",
     ".devcontainer/devcontainer.json": "H4",
@@ -91,7 +92,7 @@ PENDING_ITEMS_H4 = {".claude/skills/**", ".agents/skills/**"}  # 00-marco §5.8,
 NOT_REQUIRED_IN_H3 = (".claude/", ".agents/", ".devcontainer/", "LICENSES/")
 # 12-mvp §1.2: lo que llega en H3.
 H3_PATHS = {".mcp.json", ".github/workflows/main-broken.yml", ".github/workflows/expire-claims.yml",
-            *EDITOR_WORKFLOWS}
+            *OWNER_WORKFLOWS}
 # D-43 y D-36 enmendada: ítems que solo existen y se exigen con un formato.
 LATEX_ONLY_ITEMS = {
     ".latexmkrc", "bib/references.bib", "tex/main.tex", "tex/preamble.tex", "tex/notation.tex", "tex/assets/**",
@@ -106,7 +107,6 @@ LATEX_ONLY_PATHS = {
     ".latexmkrc", "bib/references.bib", "tex/main.tex", "tex/preamble.tex", "tex/notation.tex", "tex/guide.md",
     *(f"tex/outline/{p}.tex" for p in DEFAULT_PARTS),  # D-56: en la plantilla, un archivo de enlace por parte
     *(f"sections/{p}/{p}.tex" for p in DEFAULT_PARTS), *(f"sections/{p}/pending.bib" for p in DEFAULT_PARTS),
-    *EDITOR_WORKFLOWS,  # 09-ci REQ-CI-57
 }
 NONE_ONLY_PATHS = {f"sections/{p}/{p}.md" for p in DEFAULT_PARTS}
 
@@ -179,7 +179,7 @@ def test_every_expanded_path_matches_its_glob(gen, table: dict) -> None:  # type
 def test_milestones_follow_12_1_2(table: dict) -> None:
     by_path = {entry["path"]: entry["milestone"] for item in table["item"] for entry in item["paths"]}
     workflows = {p for p in by_path if p.startswith(".github/workflows/")}
-    assert workflows == H2_WORKFLOWS | EDITOR_WORKFLOWS | {
+    assert workflows == H2_WORKFLOWS | OWNER_WORKFLOWS | {
         ".github/workflows/main-broken.yml", ".github/workflows/expire-claims.yml"}
     for path, milestone in by_path.items():
         assert milestone == MILESTONE_OVERRIDES.get(path, "H2"), path
@@ -229,7 +229,6 @@ def test_required_paths_of_h3(table: dict) -> None:
         "tex/main.tex": ["latex"],
         "tex/notation.tex": ["latex"],
         "tex/preamble.tex": ["latex"],
-        **{path: ["latex"] for path in EDITOR_WORKFLOWS},  # 09-ci REQ-CI-57
     }
     # D-43: ninguna ruta obligatoria vive en la carpeta anterior de las partes.
     assert not any("tex/sections" in p for p in required["fixed"] + required["per_section"])
@@ -237,7 +236,8 @@ def test_required_paths_of_h3(table: dict) -> None:
         assert not path.startswith(NOT_REQUIRED_IN_H3), path  # D-36
     manifest = set(MANIFEST.read_text(encoding="utf-8").splitlines())
     assert set(required["fixed"]) <= manifest
-    assert H2_WORKFLOWS | H3_PATHS <= set(required["fixed"])
+    assert H2_WORKFLOWS | H3_PATHS <= manifest and OWNER_WORKFLOWS.isdisjoint(required["fixed"])  # 00-marco D-74
+    assert H2_WORKFLOWS | (H3_PATHS - OWNER_WORKFLOWS) <= set(required["fixed"])
     assert {"AGENTS.md", "project.yaml", "roles.yaml", ".github/CODEOWNERS"} <= set(required["fixed"])
     raw = REQUIRED.read_bytes()
     assert raw.endswith(b"\n") and b"\r" not in raw
@@ -295,21 +295,31 @@ def test_none_manifest_is_the_latex_one_without_the_manuscript(gen, table: dict)
         gen.build(table, table["milestone"], "markdown")
 
 
-def test_entry_formats_and_early(gen, table: dict) -> None:  # type: ignore[no-untyped-def]
-    """Una ruta puede tener sus formatos (un subconjunto de los del ítem) y llegar antes de su hito."""
+def test_entry_formats_required_and_early(gen, table: dict) -> None:  # type: ignore[no-untyped-def]
+    """Una ruta puede tener sus formatos (un subconjunto de los del ítem), no exigirse todavía y llegar
+    antes de su hito."""
     item = next(i for i in table["item"] if i["spec"] == ".github/workflows/**")
-    entry = next(e for e in item["paths"] if e["path"] == ".github/workflows/editor-review.yml")
-    assert gen.entry_formats(item, entry) == ("latex",) and gen.in_render(item, "none", entry) is False
+    entry = next(e for e in item["paths"] if e["path"] == ".github/workflows/owner-review.yml")
+    assert entry["required"] is False and gen.entry_formats(item, entry) == ("latex", "none")
+    only_latex = {**entry, "formats": ["latex"]}
+    assert gen.entry_formats(item, only_latex) == ("latex",) and gen.in_render(item, "none", only_latex) is False
     assert gen.delivered(entry, 3) and not gen.delivered(entry, 2) and gen.delivered({**entry, "early": True}, 2)
+    strict = json.loads(json.dumps(table))
+    for row in strict["item"]:
+        for path in row["paths"]:
+            path.pop("required", None)
+    assert OWNER_WORKFLOWS <= set(gen.build(strict, "H3")[1]["fixed"])  # sin la marca, se exigen
     copy = json.loads(json.dumps(table))
     target = next(i for i in copy["item"] if i["spec"] == "tex/main.tex")
     target["paths"][0]["formats"] = ["none"]  # no es un subconjunto de los del ítem
     with pytest.raises(gen.ManifestError):
         gen.build(copy, "H2")
     target["paths"][0].pop("formats")
-    target["paths"][0]["early"] = "yes"
-    with pytest.raises(gen.ManifestError):
-        gen.build(copy, "H2")
+    for key in ("early", "required"):
+        target["paths"][0][key] = "yes"
+        with pytest.raises(gen.ManifestError):
+            gen.build(copy, "H2")
+        target["paths"][0].pop(key)
 
 
 def test_check_table_detects_format_inconsistencies(gen, table: dict) -> None:  # type: ignore[no-untyped-def]

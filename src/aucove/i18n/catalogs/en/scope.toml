@@ -63,7 +63,7 @@ hint = "Ask for the task to be extended or create another one."
 
 [finding.E_PERM_SECTION_NOT_OWNED]
 message = "{file} is in the part {section}, owned by {owner}."
-hint = "Coordinate with the owner or propose a task for them."
+hint = "Coordinate with the owner or propose a task for them. To accept corrections from other people, the project needs `owner-review.yml` on the base branch."
 
 [finding.E_PERM_NOT_A_MEMBER]
 message = "{login} is not in the roles.yaml of the base branch."

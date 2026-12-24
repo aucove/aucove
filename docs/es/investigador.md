@@ -143,7 +143,7 @@ Lo que empieza con `aucove`, como `aucove doctor`, es un comando de terminal: se
 
 ## Lo que el agente no hace
 
-- Tocar las partes de otras personas. Si hace falta un cambio ahí, te ayuda a pedírselo a su dueño.
+- Tocar la parte de otra persona por su cuenta. Si tú se lo pides, la corrige en una entrega aparte, que su dueño tiene que aprobar: [Cuando pasa › Con otras personas](cuando-pasa.md#con-otras-personas).
 - Aprobar, aceptar tareas o integrar. Eso lo decide una persona.
 - Inventar referencias. Las citas salen de la bibliografía del grupo.
 - Subir datos personales, credenciales o datos crudos.

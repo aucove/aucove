@@ -39,12 +39,13 @@ EXIT_ERROR = 1
 EXIT_USAGE = 3
 ALLOWED_EXITS = frozenset({EXIT_OK, EXIT_ERROR, EXIT_USAGE})
 
-# Subcomandos ci que conoce la spec (09-ci §3-§7, DC-23; review-context reservado; editor-review
-# desde H3, D-56).
+# Subcomandos ci que conoce la spec (09-ci §3-§7, DC-23; review-context reservado; editor-review y
+# owner-review desde H3, D-56 y D-74).
 # Si el módulo que debería darlos falta, salen con 1 y «no disponible»; cualquier
 # otro nombre es un error de uso.
 KNOWN_COMMANDS: tuple[str, ...] = (
-    "build-plan", "pin-plan", "comment", "base-report", "audit", "seal", "editor-review", "review-context",
+    "build-plan", "pin-plan", "comment", "base-report", "audit", "seal", "editor-review", "owner-review",
+    "review-context",
 )
 
 _HELP_PREFIX = "ci."

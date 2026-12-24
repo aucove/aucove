@@ -4,7 +4,7 @@
 
 Lee el tablero de ``status`` (00-marco D-61; sin red, su caché con ``W_NET_OFFLINE``) y, por
 cada PR abierto de una tarea, calcula con la matriz de 06 §3.2 el rol del actor: ``approver``
-si su aprobación cuenta, ``owner`` si es dueño de una parte de la tarea (puede pedir cambios) y
+si su aprobación cumple R1 o R2, ``owner`` si es dueño de una parte de la tarea (R3; 00-marco D-74) y
 ``none`` si no, o si es el autor. Sin ``all`` lista los que lo requieren: no borradores, con un
 rol o con la revisión pedida. ``--all`` solo lo usan el ``lead`` y el ``deputy``
 (``E_PERM_ROLE_REQUIRED``).
@@ -87,7 +87,7 @@ def run(ctx: OpContext, *, all: object = False, cursor: object = None,  # noqa: 
     warnings: list[WarningObj] = []
     if snap.fallback_sha is not None:
         warnings.append(make_warning("W_CONFIG_POLICY_FALLBACK", t, details=snap.fallback_details()))
-    loaded = load_board(ctx, cfg=cfg, roles=roles, store=store, now=now, mode="live")
+    loaded = load_board(ctx, snap=snap, store=store, now=now, mode="live")
     if loaded is None:
         raise OpError("E_NET_OFFLINE")
     board = loaded.board
@@ -130,7 +130,7 @@ def run(ctx: OpContext, *, all: object = False, cursor: object = None,  # noqa: 
             "flags": sorted(set(task.flags) | {x for x in pr.labels if x in FLAG_LABELS}),
         })
     # primero lo que espera al actor; luego lo más antiguo
-    rows.sort(key=lambda r: (not (r["requested_from_me"] or r["role_in_review"] == "approver"), -r["age_h"], r["pr"]))
+    rows.sort(key=lambda r: (not (r["requested_from_me"] or r["role_in_review"] != "none"), -r["age_h"], r["pr"]))
     ids = [r["pr"] for r in rows]
     snap_id = snap_of(ids)
     offset = decode_cursor(cursor_v, op=OP, list_name="reviews", snap=snap_id) if cursor_v is not None else 0

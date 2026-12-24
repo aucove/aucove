@@ -214,7 +214,7 @@ hint = "The only import allowed in `AGENTS.md` is `@memory/constitution.md`."
 
 [finding.conv.agents.modified]
 message = "Section {number} differs from the render of the convention."
-hint = "Sections 1 to 6 are not edited; project-specific rules go in section 7."
+hint = "Sections 1 to 6 are the template's: they are not edited, and the project's own rules go in section 7. If nobody edited them, they changed with this version: copy them from the template."
 
 [finding.conv.claude.content]
 message = "Invalid content of `CLAUDE.md`: {problem}."

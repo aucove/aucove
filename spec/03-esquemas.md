@@ -200,6 +200,7 @@ limits:
   max_active_claims: 3
   claim_expiry_days: 14
   expiry_warning_days: 3
+  correction_expiry_days: 2
   handoff_hold_days: 7
   exclusive_sections: false
 context:
@@ -307,8 +308,9 @@ ci:
 | `limits.max_active_claims` | entero 1..10 | no | `3` | semántica en 04-tareas |
 | `limits.claim_expiry_days` | entero 1..90 | no | `14` | semántica en 04-tareas |
 | `limits.expiry_warning_days` | entero 1..30 | no | `3` | menor que `claim_expiry_days`; semántica en 04-tareas |
+| `limits.correction_expiry_days` | entero 1..30 | no | `2` | vencimiento de una corrección de la parte de otra persona (00-marco D-74); semántica en 04-tareas |
 | `limits.handoff_hold_days` | entero 1..30 | no | `7` | vigencia de un traspaso; semántica en 04-tareas |
-| `limits.exclusive_sections` | booleano | no | `false` | una sola tarea activa por sección; semántica en 04-tareas |
+| `limits.exclusive_sections` | booleano | no | `false` | una sola tarea activa por sección, también de la misma persona; semántica en 04-tareas |
 | `context.max_chars` | entero 2000..9000 | no | `8000` | tope del paquete de `get_context`; margen para el envoltorio de SessionStart; el tope de Claude Code es 10 000 |
 | `context.recent_decisions` | entero 0..20 | no | `5` | decisiones vigentes que entran al contexto |
 | `coordinator.require_direction_ack` | booleano | no | `false` | activa el check `direction-ack` (04-tareas, 09-ci) |
@@ -1168,7 +1170,7 @@ Son códigos de hallazgo (00-marco §5.11); no entran en el catálogo cerrado de
 
 | Identificador | Tipo | Definición |
 |---|---|---|
-| Claves de `project.yaml` (§3.2) | claves YAML | `convention`, `core`, `core_pin`, `name`, `title`, `language`, `format`, `disclosure`, `forge.{type,repo,base_branch,advisory_acceptance}`, `build.{engine,main,image,bibliography,bib_files,shell_escape,compile_on_submit,timeout_minutes}`, `limits.{max_active_claims,claim_expiry_days,expiry_warning_days,handoff_hold_days,exclusive_sections}`, `context.{max_chars,recent_decisions}`, `coordinator.require_direction_ack`, `review.sla_hours`, `data_policy.{level,require_commercial,human_subjects,ethics_ref}`, `licenses.{holder,text,code,data}`, `evidence_signing.{mode,keys[].{id,public_key,since,until}}` (D-72), `ci.{pdf_retention_days,latexdiff,model_review.{enabled,auth,model,max_turns}}` |
+| Claves de `project.yaml` (§3.2) | claves YAML | `convention`, `core`, `core_pin`, `name`, `title`, `language`, `format`, `disclosure`, `forge.{type,repo,base_branch,advisory_acceptance}`, `build.{engine,main,image,bibliography,bib_files,shell_escape,compile_on_submit,timeout_minutes}`, `limits.{max_active_claims,claim_expiry_days,expiry_warning_days,correction_expiry_days,handoff_hold_days,exclusive_sections}`, `context.{max_chars,recent_decisions}`, `coordinator.require_direction_ack`, `review.sla_hours`, `data_policy.{level,require_commercial,human_subjects,ethics_ref}`, `licenses.{holder,text,code,data}`, `evidence_signing.{mode,keys[].{id,public_key,since,until}}` (D-72), `ci.{pdf_retention_days,latexdiff,model_review.{enabled,auth,model,max_turns}}` |
 | Valores de `project.yaml` | enumeraciones | `none` de `format` (D-43); `private`, `milestones`, `open` de `disclosure` (D-44); `pdflatex`, `xelatex`, `lualatex`; `biber`, `bibtex`, `none`; `disabled`, `restricted`; `never`, `if_available`, `always`; `public`, `internal`; `api_key`, `oidc`; `ci`, `admin`, `none` de `evidence_signing.mode` (D-72) |
 | Claves y valores reservados | claves YAML | `forge.host`, `format: markdown\|quarto`, `data_policy.level: restricted\|local_only`, `ci.model_review.{provider,environment,trigger}`, `evidence` |
 | Claves de `roles.yaml` (§4.2) | claves YAML | `version`, `lead`, `deputy`, `people[].{login,forge_id,name,email,orcid,role,account_type,credit,active}`, `sections[].{id,title,owner}` |

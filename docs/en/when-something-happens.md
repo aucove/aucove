@@ -23,7 +23,7 @@ Tell the agent "switch to 24": it saves what is pending and brings up the other 
 <details>
 <summary>You are away for a few days</summary>
 
-A task expires after 14 days without activity, with a warning 3 days before. Expiring deletes nothing: if you come back and save, it is still yours. If you do not come back, the lead can hand it to someone else, and your work is archived.
+A task expires after 14 days without activity, with a warning 3 days before; a correction of another person's part, after 2. Expiring deletes nothing: if you come back and save, it is still yours. If you do not come back, the lead can hand it to someone else, and your work is archived.
 
 </details>
 
@@ -44,6 +44,36 @@ Everything works the same, except releasing a task, which is done from the termi
 ## With other people
 
 <details>
+<summary>You see a mistake in someone else's part</summary>
+
+Ask your agent to correct it. Here Luis finds a mistake in the introduction, which is Ana's:
+
+> **Luis:** In the introduction, the sign in equation 3 is the wrong way round. Fix it.
+>
+> **Agent:** The introduction is Ana's. I can correct it in a separate task, and she will have to approve the change. Shall I open it?
+>
+> **Luis:** Yes.
+>
+> *The agent opens task 20 and starts, without waiting for anyone to accept it. Ana gets a notice. Luis submits as usual; Ana looks at the change on GitHub and approves it, and then the lead approves it and merges it.*
+
+Nothing enters Ana's part without her approval, and the correction is recorded under Luis's name.
+
+While Luis works there, nobody else can start a task in that part, so that the same thing is not done twice. That is why a correction expires sooner than other tasks: after 2 days without activity.
+
+If someone is already working on that part, your agent tells you who it is and offers to leave them a note with the correction in their task, so they can include it.
+
+</details>
+
+<details>
+<summary>Someone is correcting your part</summary>
+
+GitHub tells you when they start, and your agent reminds you when you open a session. You do not have to do anything until the submission arrives. Then open it on GitHub, look at the change in the "Files changed" tab and press "Review changes" → "Approve", or "Request changes" with a comment. Merging it is up to the lead.
+
+In the meantime you cannot start another task in that part. If you need it right away, tell your agent "release task 20", with the number of the correction: the part becomes free, and what that person had done is archived.
+
+</details>
+
+<details>
 <summary>Your work clashes with another task</summary>
 
 When you claim and when you submit, the agent compares your work with the active tasks. If it sees a possible clash, such as the same macro defined in two ways, it leaves it as a warning on the submission and mentions the lead. It blocks nothing: the lead decides, usually with a decision.
@@ -60,7 +90,7 @@ Ask the agent to "update" to bring the new changes into your task. If the change
 <details>
 <summary>Nobody reviews your submission</summary>
 
-Ask the agent how it is going, with `/project-status`. Once 72 hours have passed since you submitted, or the time the lead has set, it shows as overdue. At twice that time, it suggests asking the deputy for the review, who can approve it too. Submitting again restarts the clock.
+Ask the agent how it is going, with `/project-status`. Once 72 hours have passed since you submitted, or the time the lead has set, it shows as overdue. At twice that time, it suggests asking the deputy for the review, who can approve it too, or the owner of the part, if you corrected someone else's and only their approval is missing. Submitting again restarts the clock.
 
 </details>
 
@@ -140,6 +170,19 @@ An arbitrator checks, without installing the project, that a file is exactly the
 </details>
 
 ## If something fails
+
+<details>
+<summary><code>aucove doctor</code> says that <code>owner-review.yml</code> is missing, or nobody can correct another person's part</summary>
+
+The project was created with a version of aucove that did not bring that file yet. Everything keeps working as before: each person changes only their own parts. For someone else to be able to correct them, with the owner's approval, the lead does this:
+
+1. Move the project to the new version, if that is not done yet. In a task of their own, install the version, raise `core` and `core_pin` in `project.yaml`, run `aucove init --regenerate` and submit.
+2. Once it is merged, run `aucove init --regenerate` again in another task: now it adds `owner-review.yml` and `owner-review-trigger.yml`. In that same submission, change `AGENTS.md`, which tells the agent never to edit another part: copy sections 3, 4 and 5 from [the template's version](../../template/l10n/en/AGENTS.md). Until you do, `aucove validate` warns that those sections changed, without blocking anything.
+3. Once it is merged, run `aucove init`, so that GitHub requires the owner's approval.
+
+There are two submissions because the first one is still checked by the earlier version, which does not know the new files.
+
+</details>
 
 <details>
 <summary><code>aucove doctor</code> says there is no token, or that GitHub rejected it</summary>

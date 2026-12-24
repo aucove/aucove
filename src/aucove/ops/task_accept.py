@@ -27,7 +27,7 @@ from ..forge.base import ForgeValidationError
 from ..i18n import LANGS, translator
 from .result import OpError, Result, WarningObj, make_warning, ok
 from .save import is_staff
-from .snapshot import CI_ACTORS, TASK_LABEL, authz_from_roles, read_task
+from .snapshot import CI_ACTORS, TASK_LABEL, authz_from_base, read_task
 from .steps import Steps
 
 if TYPE_CHECKING:
@@ -87,7 +87,7 @@ def run(ctx: OpContext, *, task: object = None) -> Result:
         labels=frozenset(issue.labels),
         label_events=tuple(LabelEvent(e.label, e.event, e.actor, e.created_at) for e in forge.list_issue_events(n)),
         assignees=tuple(issue.assignees), sections=body.sections, spec_hash=body.spec_hash, issue_markers=(),
-        ref=None, pulls=(), base_branch=cfg.base_branch, authz=authz_from_roles(roles, ci_actors=CI_ACTORS),
+        ref=None, pulls=(), base_branch=cfg.base_branch, authz=authz_from_base(snap, ci_actors=CI_ACTORS),
     )
     if derive_state(partial).state != "proposed":  # aceptada o cerrada: decide el estado completo
         return _not_proposed(ctx, forge, n, warnings)
@@ -122,7 +122,7 @@ def run(ctx: OpContext, *, task: object = None) -> Result:
 def _not_proposed(ctx: OpContext, forge: ForgeAdapter, n: int, warnings: list[WarningObj]) -> Result:
     """Ya aceptada o con el Issue cerrado: decide el estado de las lecturas de 04 §1.1."""
     snap = ctx.base()
-    ev = read_task(forge, n, authz_from_roles(snap.roles, ci_actors=CI_ACTORS), base_branch=snap.project.base_branch)
+    ev = read_task(forge, n, authz_from_base(snap, ci_actors=CI_ACTORS), base_branch=snap.project.base_branch)
     if ev is None:
         raise OpError("E_STATE_NOT_A_TASK", details={"task": n})
     derived = derive_state(ev.snapshot)

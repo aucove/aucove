@@ -344,6 +344,7 @@ class Scope:
     staff: bool  # el reclamante es lead o deputy
     sections: frozenset[str]  # partes efectivas de la tarea
     owners: Mapping[str, str]  # sección -> dueño, de roles.yaml de la base
+    corrections: bool = False  # una tarea puede declarar la parte de otra persona (00-marco D-74)
 
 
 @dataclass(frozen=True)
@@ -398,7 +399,8 @@ def _resolution(path: str, stages: frozenset[int], scope: Scope) -> tuple[str, R
         return cls, ("agent" if info.task == scope.number else "auto_base")
     if cls == "section":
         owner = scope.owners.get(info.section or "")
-        mine = info.section in scope.sections and owner is not None and same_login(owner, scope.login)
+        mine = info.section in scope.sections and owner is not None and (scope.corrections
+                                                                         or same_login(owner, scope.login))
         return cls, ("agent" if mine else "auto_base")
     if cls == "lead":
         return cls, ("agent" if scope.staff else "auto_base")

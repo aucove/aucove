@@ -69,7 +69,7 @@ Las clases son las de 00-marco §5.2. C = crear, M = modificar, B = borrar. "En 
 | `lead` (incluye toda ruta no listada) | C/M/B en tarea propia, sin declarar | C/M/B en tarea propia, sin declarar, en nombre del `lead` | no |
 | `editor` (solo `format: latex`; desde H3, 00-marco D-56) | C/M/B en tarea propia, sin declarar, si es el editor o si `roles.yaml` no declara editor | C/M/B en tarea propia, sin declarar, si es el editor o, sin editor declarado, en nombre del `lead` | C/M/B en tarea propia, sin declarar, solo si es el editor |
 | `section` propia | C/M/B si la tarea la declara (D-19) | ídem | ídem |
-| `section` ajena | no (reservado, Q-TASK-4) | no (reservado, Q-TASK-4) | no (reservado, Q-TASK-4) |
+| `section` ajena (00-marco D-74) | C/M/B si la tarea la declara y el proyecto admite correcciones; el PR necesita la aprobación de su dueño (R3, §3.2) | ídem | ídem |
 | `append` (`memory/decisions/*.md`) | C, y M/B mientras el archivo no exista en la base | ídem | ídem |
 | `task` (`memory/notes/task-<n>.md`) | solo la nota de su tarea `<n>` | ídem | ídem |
 | `generated` | en modo `commit` y `ci`, solo si el contenido es la regeneración; en `session`, nunca | ídem | no |
@@ -90,16 +90,17 @@ Actores y marca H según 00-marco §5.7. Aquí se añaden las condiciones de per
 | `sync-roles` | sí | sí (propuesto, §9) | no | `lead`/`deputy`; solo regenera archivos del árbol de trabajo; no escribe en la forja (REQ-PERM-30) |
 | `task propose`, `decision propose`, `direction propose` | sí | sí | sí | persona en `people`; los archivos nuevos pasan por `check_path` |
 | `task accept`, `task cancel` (H) | sí | sí | no | — |
-| `claim` | sí | sí | sí | tarea `open`; `lead`/`deputy` pueden reclamar una tarea sin partes |
-| `release` | sí (cualquier reclamo) | solo el suyo | solo el suyo | — |
+| `claim` | sí | sí | sí | tarea `open` o una corrección que no espera la aceptación (04-tareas §3.1); `lead`/`deputy` pueden reclamar una tarea sin partes |
+| `release` | sí (cualquier reclamo) | solo el suyo | solo el suyo | además, cualquiera libera la tarea con la que otra persona corrige una parte suya (00-marco D-74) |
 | `save`, `update`, `switch`, `submit`, `record-assessment` | reclamante | reclamante | reclamante | `save` y `submit` aplican `check_path` a todo el cambio (REQ-PERM-12) |
 | `expire-claims` | sí | sí | no | CI, `lead` o `deputy`; no es H; `E_PERM_ROLE_REQUIRED` en otro caso |
 | `review list`, `review show` | sí | sí | dueños de partes tocadas | solo lectura |
-| `review approve` (H) | sí | sí | no | no ser autor del PR (`E_PERM_SELF_REVIEW`) |
+| `review approve` (H) | sí | sí | dueño de una parte tocada (REQ-PERM-62) | no ser autor del PR (`E_PERM_SELF_REVIEW`) |
 | `review request-changes` (H) | sí | sí | dueño de una parte tocada | no ser autor del PR |
 
 - **REQ-PERM-9.** Toda operación de la tabla DEBE devolver `E_PERM_ROLE_REQUIRED` cuando la persona no cumple la columna de su rol.
 - **REQ-PERM-58.** Desde H3, con `format: latex`, el editor del artículo (00-marco D-56) PUEDE ejecutar `review approve` y `review request-changes` sobre los PR que tocan el LaTeX, cualquiera que sea su rol, siempre que no sea el autor. Su aprobación cumple R2 (§3.2) y no reemplaza la de `lead` o `deputy` (R1), salvo que también lo sea.
+- **REQ-PERM-62.** El dueño de una parte que toca el PR (00-marco D-74) PUEDE ejecutar `review approve` y `review request-changes` sobre él, cualquiera que sea su rol, siempre que no sea el autor. Su aprobación cumple R3 (§3.2) y no reemplaza la de `lead` o `deputy` (R1), salvo que también lo sea.
 
 ### 2.4 `check_path(login, ruta, op, tarea)`
 
@@ -127,7 +128,7 @@ Un renombre es `delete(old)` + `create(new)`: se evalúan las dos llamadas y bas
 9. `task`: en modo `session`, `memory/notes/**` → `E_PERM_OUTSIDE_TASK` (la nota la escribe `submit`, DC-09); en los modos `commit` y `ci`, la nota propia admite `create` y `modify`, y `delete` u otra nota → `E_PERM_OUTSIDE_TASK`.
 10. `append`: `create` si la ruta no está en la base; `modify`/`delete` solo si tampoco está en la base; si no, `E_PERM_APPEND_ONLY`.
 11. `section` no declarada por la tarea → `E_PERM_OUTSIDE_TASK`.
-12. `section` de otro dueño → `E_PERM_SECTION_NOT_OWNED` (`details.owner`).
+12. `section` de otro dueño → permitido, con `requires_approval_of = {dueño}`, si el proyecto admite correcciones (00-marco D-74); si no, `E_PERM_SECTION_NOT_OWNED` (`details.owner`).
 12b. Desde H3 (02 §3.3 R6a): `editor` sin ser el editor del artículo (o, si `roles.yaml` no lo declara, el `lead` o el `deputy`) → `E_PERM_EDITOR_ONLY_PATH` (`details.editor`). Antes de H3, `classify` devuelve `lead` para esas rutas y, como el editor por defecto es el `lead`, el resultado coincide.
 13. `lead` sin ser `lead` ni `deputy` → `E_PERM_LEAD_ONLY_PATH`.
 14. `lead` de `lead` o `deputy` → permitido, con `confirm = (mode == "session" and ruta de control)` (§2.2).
@@ -150,6 +151,7 @@ class Policy:  # instantánea de la base (sections: id -> owner) y del árbol do
     link_probe: Callable[[str], bool] | None = None   # 02 REQ-CONV-10; obligatoria en session y commit (D-32 d)
     editor: str | None = None                         # 00-marco D-56; None = el editor es el lead (desde H3)
     mode: str = "group"                               # 00-marco D-57; "individual" quita las aprobaciones (§3.6)
+    corrections: bool = False                         # 00-marco D-74; la base tiene owner-review.yml
     @property
     def approvers(self) -> frozenset[str]: return frozenset(x for x in (self.lead, self.deputy) if x)
 
@@ -157,7 +159,7 @@ class Policy:  # instantánea de la base (sections: id -> owner) y del árbol do
 class Decision:
     allow: bool; code: str | None; path: str | None; path_class: str | None = None
     section: str | None = None; owner: str | None = None; confirm: bool = False
-    requires_approval_of: frozenset[str] = frozenset()   # reservado; siempre vacío en v0.1
+    requires_approval_of: frozenset[str] = frozenset()   # en una corrección, el dueño de la parte (R3, §3.2)
     warning: str | None = None
 
 CONTROL_FILES = {"roles.yaml", "project.yaml", "AGENTS.md", "CLAUDE.md", ".mcp.json", "opencode.json"}
@@ -202,9 +204,11 @@ def check_path(login: str, raw_path: str, op: str, task: Task | None, *, pol: Po
         owner = pol.sections[sec]
         if sec not in task.sections:
             return deny("E_PERM_OUTSIDE_TASK", owner=owner)
-        if owner != login:
+        if owner == login:
+            return Decision(True, None, rel, cls, sec, owner)
+        if not pol.corrections:
             return deny("E_PERM_SECTION_NOT_OWNED", owner=owner)
-        return Decision(True, None, rel, cls, sec, owner)
+        return Decision(True, None, rel, cls, sec, owner, requires_approval_of=frozenset({owner}))   # 00-marco D-74
     if cls == "editor":                                        # desde H3 (02 §3.3 R6a; 00-marco D-56)
         editors = frozenset({pol.editor}) if pol.editor else pol.approvers
         if login not in editors:
@@ -217,14 +221,17 @@ def check_path(login: str, raw_path: str, op: str, task: Task | None, *, pol: Po
     return Decision(True, None, rel, cls, confirm=(mode == "session" and control))
 ```
 
-**Tabla de casos** (política del ejemplo de §2.1). Tareas: #12 la reclamó `carla` y declara solo `methods`. #15 la reclamó `bruno` y declara `results` y `methods`. #18 la reclamó `ana` y declara `introduction`. #22 la reclamó `carla` y declara `results`. Todas están en estado `claimed`. `op` es `create` en las rutas marcadas "(nuevo)" y `modify` en las demás.
+**Tabla de casos** (política del ejemplo de §2.1, sin correcciones salvo donde se dice). Tareas: #12 la reclamó `carla` y declara solo `methods`. #15 la reclamó `bruno` y declara `results` y `methods`. #18 la reclamó `ana` y declara `introduction`. #22 la reclamó `carla` y declara `results`. Todas están en estado `claimed`. `op` es `create` en las rutas marcadas "(nuevo)" y `modify` en las demás.
 
 | # | login | Ruta (entrada) | Tarea | Modo | Resultado |
 |---|---|---|---|---|---|
 | 1 | carla | `sections/methods/main.tex` | 12 | session | permite |
 | 2 | carla | `sections/results/fig1.pdf` | 12 | session | `E_PERM_OUTSIDE_TASK` |
 | 3 | bruno | `sections/methods/main.tex` | 15 | session | `E_PERM_SECTION_NOT_OWNED` |
+| 3b | bruno | `sections/methods/main.tex`, con `corrections` | 15 | session | permite, con `requires_approval_of = {carla}` |
 | 4 | carla | `sections/results/a.tex` | 22 | session | `E_PERM_SECTION_NOT_OWNED` |
+| 4b | carla | `sections/results/a.tex`, con `corrections` | 22 | ci | permite, con `requires_approval_of = {bruno}` |
+| 4c | carla | `sections/introduction/a.tex`, con `corrections` | 22 | ci | `E_PERM_OUTSIDE_TASK` (la tarea no la declara) |
 | 5 | bruno | `sections/methods/main.tex` | 12 | session | `E_CLAIM_NOT_HELD` |
 | 6 | carla | `sections/methods/main.tex` | — (en `main`) | session | `E_STATE_NOT_ON_TASK_BRANCH` |
 | 7 | carla | `tex\sections\methods\..\..\..\plan.md` | 12 | session | se normaliza a `plan.md`: `E_PERM_LEAD_ONLY_PATH` |
@@ -286,18 +293,19 @@ def test_check_path_follows_convention_vectors(vec, tree):
 
 El autor de un PR no puede aprobarlo, y con varios code owners en un patrón basta la aprobación de uno cualquiera. `require_last_push_approval` exige que el último push lo apruebe alguien distinto de quien lo hizo. `dismiss_stale_reviews_on_push` descarta las aprobaciones cuando cambia el diff, lo que incluye "Update branch" si la base trae cambios nuevos.
 
-Por eso `CODEOWNERS` asigna **todas** las rutas a `lead` y `deputy` (§4.6). La garantía "ningún PR entra sin aprobación de `lead` o `deputy`" la da GitHub de forma nativa, y un PR no la puede falsificar. Como no hay tareas sobre secciones ajenas en v0.1, GitHub cubre toda la matriz.
+Por eso `CODEOWNERS` asigna **todas** las rutas a `lead` y `deputy` (§4.6). La garantía "ningún PR entra sin aprobación de `lead` o `deputy`" la da GitHub de forma nativa, y un PR no la puede falsificar. El editor del artículo y los dueños de las partes no son code owners, así que sus aprobaciones (R2 y R3, §3.2) las exigen dos checks requeridos, `aucove/editor-review` y `aucove/owner-review` (09-ci §4.5).
 
 ### 3.2 Requisitos de aprobación
 
 ```python
 def required_approvals(pr, pol: Policy) -> list[frozenset[str]]:
-    """Hace falta al menos una aprobación vigente de cada conjunto: R1 y, desde H3, R2 (00-marco D-56)."""
+    """Hace falta al menos una aprobación vigente de cada conjunto: R1 y, desde H3, R2 (00-marco D-56) y R3 (D-74)."""
     if pol.mode == "individual":                           # 00-marco D-57: sin aprobaciones (§3.6)
         return []
     reqs = [pol.approvers - {pr.author}]                   # R1: lead o deputy, distinto del autor
     if pol.editor and pr.author != pol.editor and pr.touches_latex:   # R2: el editor, si el PR toca LaTeX
         reqs.append(frozenset({pol.editor}))
+    reqs += [frozenset({x}) for x in sorted(pr.foreign_owners)]       # R3: el dueño de cada parte ajena que toca
     return reqs
 
 def qualifying_approvers(pr, pol: Policy) -> frozenset[str]:
@@ -324,6 +332,8 @@ def evaluate_approvals(pr, reviews, pol: Policy) -> dict:
 
 `pr.touches_latex` es verdadero con `format: latex` cuando el PR toca un `.tex` o el `pending.bib` de una parte, o un archivo de clase `editor`. Si el autor es el editor, R2 no se agrega: basta R1. Sin editor declarado, R1 ya lo cubre, porque el editor es el `lead`.
 
+`pr.foreign_owners` son los dueños, según `roles.yaml` de la base, de las partes que toca el PR (`sections/<id>/**`, también por el origen de un renombre) y no son de su autor. Vale para cualquier autor, también para el `lead` (00-marco D-74). Una aprobación puede cumplir varios requisitos: si el dueño de la parte es el `deputy`, la suya cumple R1 y R3.
+
 Una aprobación cuenta solo si se emitió sobre `pr.head_sha` (`commit_id`), en ambos perfiles: en la auditoría (§3.5) es la cabeza al integrar y en `review show`, la cabeza actual. Un `CHANGES_REQUESTED` vigente bloquea solo si viene de un login de `qualifying_approvers`.
 
 - **REQ-PERM-16.** `review show`, `review list` y la auditoría (§3.5) DEBEN calcular `evaluate_approvals` con la política de la base.
@@ -336,7 +346,7 @@ El tipo lo dan los archivos tocados. Si un PR cae en varias filas, se suman los 
 | Tipo de PR | Autor `researcher` | Autor `deputy` | Autor `lead` | `enforced`: cómo se exige | `advisory` |
 |---|---|---|---|---|---|
 | Contenido de secciones propias (con nota y decisiones nuevas) | 1 de {`lead`, `deputy`} | `lead` | `deputy`; sin suplente, bypass (§3.4) | GitHub: `CODEOWNERS` + 1 aprobación + último push | consultivo; auditoría (§3.5) |
-| Contenido con una sección ajena `S` | reservado (no permitido en v0.1) | reservado (no permitido en v0.1) | reservado (no permitido en v0.1) | — | — |
+| Contenido con una sección ajena `S` (una corrección, 00-marco D-74; no permitido si el proyecto no las admite) | 1 de {`lead`, `deputy`} y el dueño de `S` | `lead` y el dueño de `S` | `deputy` y el dueño de `S`; sin suplente, bypass (§3.4) | GitHub + alcance + `aucove/owner-review` | consultivo |
 | Archivos `lead` (`tex/main.tex`, `tex/preamble.tex`, `tex/notation.tex`, `bib/references.bib`, `memory/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `project.yaml`, `.latexmkrc`, `.gitignore` y rutas no listadas), en una tarea `task/<n>` del autor | no permitido | `lead` | `deputy`; sin suplente, bypass | GitHub + alcance | consultivo |
 | Archivos del editor (`tex/main.tex`, `tex/preamble.tex`, `tex/notation.tex`, `tex/outline/*.tex`, `tex/guide.md` y `bib/references.bib`; desde H3, 00-marco D-56), en una tarea `task/<n>` del editor | solo si es el editor: 1 de {`lead`, `deputy`} | `lead` | `deputy`; sin suplente, bypass | GitHub + alcance + `aucove/editor-review` | consultivo |
 | Decisiones y notas (`memory/decisions/*.md` nuevos, `memory/notes/task-<n>.md`) | 1 de {`lead`, `deputy`} | `lead` | `deputy` | GitHub; la inmutabilidad la verifica un check de 09-ci | consultivo |
@@ -345,7 +355,7 @@ El tipo lo dan los archivos tocados. Si un PR cae en varias filas, se suman los 
 
 A todos los tipos se suman dos condiciones. Si el PR lleva `flag:direction-change`, se exige `ack:direction` puesta por `lead` o `deputy` (flujo en 04-tareas, validación según REQ-PERM-17). Un PR que cambia `plan.md` DEBERÍA incluir una decisión nueva; `review show` avisa si falta.
 
-Con `format: latex`, desde H3, a todo PR que toca LaTeX se suma R2: la aprobación del editor del artículo si está declarado y no es el autor (00-marco D-56). La exige el check requerido `aucove/editor-review` (09-ci), porque el editor no es code owner (§4.6). Con `mode: individual` no hay aprobaciones (§3.6).
+Con `format: latex`, desde H3, a todo PR que toca LaTeX se suma R2: la aprobación del editor del artículo si está declarado y no es el autor (00-marco D-56). La exige el check requerido `aucove/editor-review` (09-ci), porque el editor no es code owner (§4.6). R3, la del dueño de cada parte ajena, la exige igual `aucove/owner-review` (00-marco D-74). Con `mode: individual` no hay aprobaciones (§3.6).
 
 Reversión: tarea normal de `lead` o `deputy`; la aprueba el otro (D-17).
 
@@ -360,6 +370,8 @@ Si `roles.yaml` no declara `deputy`, los PR del `lead` no tienen aprobador posib
 - **REQ-PERM-21.** Con `deputy` declarado, la lista `bypass_actors` del ruleset `aucove-base` DEBE estar vacía. `doctor` DEBE advertir si no lo está y pedir que se vuelva a ejecutar `init`.
 - **REQ-PERM-22.** Antes de usar el bypass, el `lead` DEBERÍA tener todos los checks requeridos en verde. La auditoría (§3.5) marca los bypass con checks en rojo.
 
+El bypass se salta también los checks requeridos. Si el PR del `lead` corrige la parte de otra persona, DEBERÍA esperar la aprobación de su dueño: sin ella, la auditoría lo clasifica como `bypass`, no como `bypass_no_deputy`.
+
 Si el `lead` rechaza el bypass, sus PR quedan bloqueados hasta que se declare un suplente. Es un estado válido.
 
 ### 3.5 Auditoría posterior a la integración
@@ -369,7 +381,7 @@ Un workflow que se dispara con `push` a la base usa la definición de la base, q
 | `merge_audit` | Condición |
 |---|---|
 | `compliant` | PR integrado con `evaluate_approvals(...).ok` verdadero al integrarse |
-| `bypass_no_deputy` | PR del `lead`, sin `deputy`, integrado sin aprobación |
+| `bypass_no_deputy` | PR del `lead`, sin `deputy`, al que solo le faltó la aprobación que no tiene quién dé (R1) |
 | `bypass` | cualquier otro PR integrado sin cumplir la matriz |
 | `direct_push` | commit en la base sin PR asociado (`GET /repos/{o}/{r}/commits/{sha}/pulls`) |
 | `force_push` | `before` no es ancestro de `after` |
@@ -559,7 +571,7 @@ La regeneración usa la cabeza a propósito, para que el PR que cambia `roles.ya
 - `integration_id: 15368` es la app `github-actions`. Así solo cuentan los checks que emite Actions. Sin ese valor, cualquier colaborador con escritura podría crear un estado de commit con el mismo `context` a través de la API.
 - `strict_required_status_checks_policy: false`: si se exigiera que la rama estuviera al día, cada integración obligaría a actualizar y volver a aprobar todos los PR abiertos. El riesgo de romper la base al combinar dos PR lo cubre `main-broken` (09-ci). Ver Q-PERM-1.
 - Los administradores del repo no se saltan un ruleset salvo que figuren en `bypass_actors`.
-- Con `mode: individual`, los tres parámetros de aprobación cambian según REQ-PERM-59. Con `format: latex`, desde H3, `required_status_checks` incluye además `aucove/editor-review` (00-marco D-56).
+- Con `mode: individual`, los tres parámetros de aprobación cambian según REQ-PERM-59. Con `format: latex`, desde H3, `required_status_checks` incluye además `aucove/editor-review` (00-marco D-56), y si la base tiene `owner-review.yml`, `aucove/owner-review` (D-74).
 
 - **REQ-PERM-32.** En el perfil `enforced`, el ruleset `aucove-base` DEBE estar `active` y contener exactamente las reglas de este apartado.
 - **REQ-PERM-33.** `init` NO DEBE crear reglas `update` ni `creation` sobre la rama base, porque impedirían integrar PR.
@@ -571,9 +583,9 @@ La regeneración usa la cabeza a propósito, para que el PR que cambia `roles.ya
 
 ### 4.8 Checks requeridos
 
-`aucove/build` y `aucove/validate` (autoridad: 09-ci). Con `format: latex`, desde H3, también `aucove/editor-review` (00-marco D-56). Correspondencia: `aucove-scope` → regla `scope`; aprobaciones → GitHub (CODEOWNERS); `aucove-gate` → innecesario (REQ-CI-11).
+`aucove/build` y `aucove/validate` (autoridad: 09-ci). Desde H3, también `aucove/owner-review` (00-marco D-74) y, con `format: latex`, `aucove/editor-review` (D-56). Correspondencia: `aucove-scope` → regla `scope`; aprobaciones → GitHub (CODEOWNERS); `aucove-gate` → innecesario (REQ-CI-11).
 
-- **REQ-PERM-34.** Los nombres de los checks requeridos DEBEN vivir en una sola constante del núcleo, compartida por `init`, `doctor` y la generación de workflows. La constante contiene `("aucove/build", "aucove/validate")`; desde H3 le suma `aucove/editor-review` cuando `format: latex`.
+- **REQ-PERM-34.** Los nombres de los checks requeridos DEBEN vivir en una sola constante del núcleo, compartida por `init`, `doctor` y la generación de workflows. La constante contiene `("aucove/build", "aucove/validate")`; desde H3 le suma `aucove/editor-review` cuando `format: latex` y `aucove/owner-review` cuando la base tiene `.github/workflows/owner-review.yml`. Un proyecto creado antes de 00-marco D-74 puede no tenerlo, y exigir un check que nadie publica dejaría esperando a todos sus PR.
 
 Queda un riesgo: un PR que modifica `.github/workflows/**` (con `aucove-workflows`, solo uno del `lead`) puede agregar un job con el mismo nombre que un check requerido. Ese PR exige la aprobación de `lead` o `deputy` por `CODEOWNERS`, y `review show` lo destaca (REQ-PERM-18). Ver Q-PERM-6.
 
@@ -617,6 +629,7 @@ GitHub Free con repo privado no ofrece rulesets, ramas protegidas, code owners o
 | Aprobación de `lead` o `deputy` | `CODEOWNERS` + 1 aprobación | **no**: se puede integrar sin aprobar |
 | Checks que bloquean | `required_status_checks` | **no**: corren y se ven en rojo, pero no bloquean |
 | Aprobación del editor del artículo (D-56) | `aucove/editor-review` requerido | **no**: el check corre y se ve, pero no bloquea |
+| Aprobación del dueño de una parte que corrige otra persona (D-74) | `aucove/owner-review` requerido | **no**: el check corre y se ve, pero no bloquea; la auditoría marca lo que se integró sin ella |
 | Sin force push ni borrado de la base | `non_fast_forward`, `deletion` | **no** |
 | Aprobación posterior al último push | `require_last_push_approval` | **no** |
 | Solo squash, sin auto-merge | ruleset + ajustes del repo | **sí**, por los ajustes del repo (§4.2) |
@@ -755,7 +768,7 @@ En Codex y Gemini CLI, cualquier cambio en la definición de un hook lo deja ina
 
 **SLA de revisión.** `project.yaml: review.sla_hours` (propuesto, §9; por defecto `72`). El reloj empieza cuando el PR pasa a `in_review` y se reinicia con cada `submit`: cuenta desde la última entrega (`last_submission_at`, 04-tareas §1.5). Se detiene cuando el PR queda aprobado o con cambios pedidos. Con `mode: individual` nadie revisa y no hay plazo (§3.6).
 
-- **REQ-PERM-49.** `review list` y `status` DEBEN marcar como vencido (`review_overdue`) todo PR `in_review` sin aprobar que supere `review.sla_hours`. A partir de 2 × SLA, DEBEN sugerir pedir la revisión al `deputy` (`ask_review_from`), salvo que no haya, que sea el autor del PR o que sea quien consulta.
+- **REQ-PERM-49.** `review list` y `status` DEBEN marcar como vencido (`review_overdue`) todo PR `in_review` sin aprobar que supere `review.sla_hours`. A partir de 2 × SLA, DEBEN sugerir pedir la revisión al `deputy` (`ask_review_from`), salvo que no haya, que sea el autor del PR o que sea quien consulta. Si ya aprobó el `lead` o el `deputy` y solo falta el dueño de una parte (R3; `waiting_on`, 04-tareas REQ-TASK-6), DEBEN sugerir pedírsela a él.
 - **REQ-PERM-50.** Vencer el SLA NO DEBE cambiar ningún permiso ni aprobación, ni integrar nada.
 
 Un workflow programado PUEDE comentar en los PR vencidos mencionando a `lead` y `deputy` (09-ci). Un PR en revisión no hace vencer el reclamo (04-tareas).
@@ -775,6 +788,7 @@ Un workflow programado PUEDE comentar en los PR vencidos mencionando a `lead` y 
 | `E_PERM_NOT_A_MEMBER`, `E_PERM_SECTION_NOT_OWNED`, `E_PERM_OUTSIDE_TASK`, `E_PERM_LEAD_ONLY_PATH`, `E_PERM_APPEND_ONLY`, `E_PERM_GENERATED_PATH`, `E_PERM_LOCAL_PATH` (los de `perm_code` de 05-operaciones), más `E_PERM_OUTSIDE_REPO` y `E_PERM_SYMLINK` | códigos de error | `retryable: false`; catálogo en 05-operaciones |
 | `E_HUMAN_ONLY_AGENT_ENV`, `E_HUMAN_ONLY_NO_TTY`, `E_HUMAN_ONLY_NOT_CONFIRMED` | códigos de error | §6 |
 | `editor` (clase de ruta), `E_PERM_EDITOR_ONLY_PATH`, R2 (aprobación del editor), REQ-PERM-58 | clase, código de error, requisito de aprobación y requisito | §2.2, §2.4, §3.2 y §3.3; 00-marco D-56; desde H3 |
+| R3 (aprobación del dueño de cada parte ajena), `corrections` (de la política), REQ-PERM-62 | requisito de aprobación, dato de la política y requisito | §2.4, §3.2 y §3.3; 00-marco D-74; desde H3 |
 | REQ-PERM-59, REQ-PERM-60 | requisitos del uso individual | §3.6; 00-marco D-57; desde H3 |
 | `E_CONFIG_POLICY_UNAVAILABLE`, `W_CONFIG_POLICY_FALLBACK` | código de error y aviso | REQ-PERM-3, REQ-PERM-4 |
 | `W_FORGE_CHECKS_SPOOFABLE` | aviso | REQ-PERM-53 |
@@ -791,7 +805,7 @@ Un workflow programado PUEDE comentar en los PR vencidos mencionando a `lead` y 
 - **02-convencion:** las partes viven en `sections/<section-id>/`; no se admiten enlaces simbólicos en el repo. `canonical()` y `classify()` viven en `aucove.domain.paths`, que no hace E/S, así que la detección de enlaces de REQ-CONV-10 le llega a `check_path` como `Policy.link_probe` (00-marco D-32 (d)).
 - **03-esquemas:** `roles.yaml` tiene la forma de §2.1 (`deputy`, `people[].login`, `people[].role`, `sections[].id`, `sections[].owner`). El formulario de tarea tiene un campo `sections`. `project.yaml` admite `forge.base_branch`, `forge.advisory_acceptance`, `review.sla_hours` y `language`.
 - **04-tareas:** expone `claimant(n)`, `state(n)` y `accepted_by(n)`, este último verificado con el actor del evento. Una tarea creada por un `researcher` sin aceptación no tiene `accepted_by` en `approvers`. `update` integra la base con merge, sin reescribir historia. Borrar `task/<n>` después de integrar no altera el estado `merged`. D-19 (enmendada) permite rutas `lead` en tareas de `lead`/`deputy` (Q-PERM-3).
-- **05-operaciones:** los argumentos de `check-path` y `check_path` (tarea explícita; modo y `login` solo en CI); el catálogo incluye los códigos de §9; las operaciones H llaman a `require_human`; `submit` pide revisión al `lead` o, si el autor es el `lead`, al `deputy`, y a quienes pidieron cambios (05 §9.18 paso 9).
+- **05-operaciones:** los argumentos de `check-path` y `check_path` (tarea explícita; modo y `login` solo en CI); el catálogo incluye los códigos de §9; las operaciones H llaman a `require_human`; `submit` pide revisión al `lead` o, si el autor es el `lead`, al `deputy`, a los dueños de las partes ajenas que toca el PR y a quienes pidieron cambios (05 §9.18 paso 9).
 - **07-hooks:** genera `settings.local.json` desde `check_path` y lo regenera en SessionStart, salvo en la nube (`CLAUDE_CODE_REMOTE=true`), donde ese archivo no se lee y no hay L2 (07-hooks §12). Las reglas `deny` de §6 van en `.claude/settings.json`. Los hooks bloquean ante cualquier fallo y traducen `confirm: true` en `ask`.
 - **08-forja:** `capabilities()` indica si hay rulesets, code owners obligatorios, checks requeridos y actor de bypass `User`, y expone `push_rulesets`. La identidad se entrega como `login`. La sesión web empuja a `task/<n>` con `git push` y reclama por push con lease (00-marco D-41 y D-42).
 - **09-ci:** implementa `aucove/build` y `aucove/validate` (con `scope` y `direction-ack`), la sincronía de roles y la auditoría `aucove/base-audit`. La regla `scope` no ejecuta código de la cabeza.

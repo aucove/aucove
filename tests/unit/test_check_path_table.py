@@ -66,6 +66,7 @@ def make_policy(
     base_decisions: frozenset[str] = frozenset({"memory/decisions/2026-09-01-scope.md"}),
     display: dict[str, str] | None = None,
     link_probe: Callable[[str], bool] | None = no_links,
+    corrections: bool = False,
 ) -> Policy:
     """Política del ejemplo de 06 §2.1 en el entorno dado; en modo ci, sin sonda de enlaces
     (en session y commit la sonda es obligatoria: sin ella, check_path deniega todo)."""
@@ -84,6 +85,7 @@ def make_policy(
         display=display or {},
         case_map=V.case_map_for(env),
         link_probe=None if mode == "ci" else link_probe,
+        corrections=corrections,
     )
 
 
@@ -110,6 +112,7 @@ class Case:
     code: str | None
     op: Any = "modify"
     generated_matches: bool = False
+    corrections: bool = False  # el proyecto admite correcciones (00-marco D-74)
     expect: dict[str, object] = field(default_factory=dict)  # atributos de Decision
 
 
@@ -122,8 +125,14 @@ TABLE: tuple[Case, ...] = (
          expect={"section": "results", "owner": "bruno"}),
     Case("3", "bruno", "sections/methods/main.tex", 15, "session", False, NOT_OWNED,
          expect={"owner": "carla"}),
+    Case("3b", "bruno", "sections/methods/main.tex", 15, "session", True, None, corrections=True,
+         expect={"owner": "carla", "requires_approval_of": frozenset({"carla"})}),
     Case("4", "carla", "sections/results/a.tex", 22, "session", False, NOT_OWNED,
          expect={"owner": "bruno"}),
+    Case("4b", "carla", "sections/results/a.tex", 22, "ci", True, None, corrections=True,
+         expect={"owner": "bruno", "requires_approval_of": frozenset({"bruno"})}),
+    Case("4c", "carla", "sections/introduction/a.tex", 22, "ci", False, OUT_TASK, corrections=True,
+         expect={"owner": "ana"}),
     Case("5", "bruno", "sections/methods/main.tex", 12, "session", False, "E_CLAIM_NOT_HELD"),
     Case("6", "carla", "sections/methods/main.tex", None, "session", False,
          "E_STATE_NOT_ON_TASK_BRANCH"),
@@ -173,7 +182,7 @@ TABLE: tuple[Case, ...] = (
 
 def run_case(c: Case, env: Any = NATIVE) -> Decision:
     task = TASKS[c.task] if c.task is not None else None
-    pol = make_policy(env, mode=c.mode)
+    pol = make_policy(env, mode=c.mode, corrections=c.corrections)
     return check_path(
         c.login,
         c.raw,
@@ -189,14 +198,15 @@ def assert_case(c: Case, d: Decision) -> None:
     assert (d.allow, d.code) == (c.allow, c.code), d
     for attr, value in c.expect.items():
         assert getattr(d, attr) == value, (attr, d)
-    assert d.requires_approval_of == frozenset()
+    if not (c.allow and c.corrections):  # solo en una corrección (00-marco D-74)
+        assert d.requires_approval_of == frozenset()
     if not c.allow:
         assert d.confirm is False
 
 
 def test_table_covers_every_row_of_06() -> None:
     ids = {c.id.split("-")[0] for c in TABLE}
-    assert ids >= {str(i) for i in range(1, 21)} | {"9b", "16b"}
+    assert ids >= {str(i) for i in range(1, 21)} | {"3b", "4b", "4c", "9b", "16b"}
     assert len(TABLE) >= 20
 
 

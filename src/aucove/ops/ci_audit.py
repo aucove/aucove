@@ -148,14 +148,14 @@ def scope_denials(forge: ForgeAdapter, git: Git, root: Path, snap: BaseSnapshot,
     from ..domain.permissions import check_change
     from ..vcs.tree import git_tree
     from .rules.scope import MAX_PR_FILES
-    from .snapshot import authz_from_roles, collect_task, task_number, to_permission_task
+    from .snapshot import authz_from_base, collect_task, task_number, to_permission_task
 
     if len(files) >= MAX_PR_FILES:  # REQ-PERM-15: no se puede saber si faltan archivos
         return ("too_many_files",)
     number = task_number(pull.head_branch)
     if number is None or not pull.same_repo:
         return (_NOT_ON_TASK,)
-    evidence = collect_task(forge, number, authz_from_roles(snap.roles), base_branch=snap.project.base_branch)
+    evidence = collect_task(forge, number, authz_from_base(snap), base_branch=snap.project.base_branch)
     if evidence is None:
         return (_NOT_ON_TASK,)
     task, _derived = to_permission_task(evidence.snapshot)
@@ -181,7 +181,7 @@ def scope_denials(forge: ForgeAdapter, git: Git, root: Path, snap: BaseSnapshot,
 def _red_checks(forge: ForgeAdapter, head_sha: str, snap: BaseSnapshot) -> tuple[str, ...]:
     """Los checks requeridos (06 REQ-PERM-34) que no terminaron en éxito en la cabeza."""
     green = {r.name for r in forge.get_checks(head_sha).runs if r.conclusion == "success"}
-    return tuple(c for c in required_checks(snap.project.format) if c not in green)
+    return tuple(c for c in required_checks(snap.project.format, corrections=snap.corrections) if c not in green)
 
 
 def squash_findings(git: Git, root: Path, snap: BaseSnapshot, sha: str, pull: PullRequest,

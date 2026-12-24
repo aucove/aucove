@@ -9,6 +9,7 @@ claim_expired = "The claim on task #{task} expired; it is renewed with `{name} c
 claim_expiring = "The claim on task #{task} expires on {date} if there is no activity."
 changes_requested = "Changes were requested on task #{task} (PR #{pr})."
 review_requested = "Your review was requested on PR #{pr} (task #{task})."
+section_held = "@{login} is correcting {parts}, which is yours, in task #{task}: their PR will need your approval. In the meantime, you cannot start another task there. It is released with `{name} release {task}`."
 profile_advisory = "The forge profile is `advisory`: GitHub does not enforce approvals or checks; the controls are CI and review."
 deputy_missing = "`roles.yaml` declares no deputy: if the lead is away, nobody can approve."
 setup_pending = "Setup pending: `plan.md` or `roles.yaml` are still as init left them. The lead ({lead}) completes them in their setup task, with the `{skill}` skill."

@@ -212,6 +212,8 @@ skip = "Sin `roles.yaml` y `project.yaml` válidos no se puede regenerar."
 ok = "No hay archivos bajo `.claude/skills/` ni `.agents/skills/`: esta versión no genera skills."
 fail = "Archivos bajo `.claude/skills/` o `.agents/skills/` que esta versión no genera: {n}."
 fix = "Quítalos del repositorio: esta versión del núcleo no genera skills."
+warn_owner_review = "Falta el workflow `owner-review.yml`: sin él, nadie puede corregir la parte de otra persona."
+fix_owner_review = "En una tarea tuya, ejecuta `{name} init --regenerate`, que lo agrega, y entrégala. Cuando se integre, ejecuta `{name} init`, para que GitHub exija la aprobación del dueño."
 skip = "No se pudo leer el árbol de trabajo."
 
 [doctor.cache]

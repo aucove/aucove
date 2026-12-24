@@ -39,7 +39,17 @@ from .. import _meta
 from ..domain.marked import TITLE_MAX, SanitizeTally, marked
 from ..domain.text import same_login
 from ..i18n import Translator
-from .board import Board, ReviewWait, TaskView, copy_evidence, expiring_warnings, load_board, review_wait, visible
+from .board import (
+    Board,
+    Expiry,
+    ReviewWait,
+    TaskView,
+    copy_evidence,
+    expiring_warnings,
+    load_board,
+    review_wait,
+    visible,
+)
 from .fit import decode_cursor, encode_cursor, fit, snap_of
 from .result import OpError, Result, WarningObj, make_warning, ok
 
@@ -108,7 +118,7 @@ def me_block(login: str | None, roles: Roles) -> dict[str, object]:
     }
 
 
-def task_summary(task: TaskView, *, expiry_days: int, wait: ReviewWait,
+def task_summary(task: TaskView, *, expiry: Expiry, wait: ReviewWait,
                  tally: SanitizeTally | None = None) -> dict[str, object]:
     """``task_summary`` de una tarea del tablero (título saneado y recortado a 120)."""
     pr: dict[str, object] | None = None
@@ -134,7 +144,7 @@ def task_summary(task: TaskView, *, expiry_days: int, wait: ReviewWait,
         "flags": list(task.flags),
         "anomalies": list(task.anomalies),
         "updated_at": task.updated_at,
-        "expires_at": task.expires_at(expiry_days),
+        "expires_at": task.expires_at(expiry),
     }
 
 
@@ -161,11 +171,6 @@ def _selected(
     return sorted(out, key=lambda r: r.number)
 
 
-def _expiry_days(cfg: Any) -> int:
-    value = cfg.limits.get("claim_expiry_days", 14)
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 14
-
-
 def run(
     ctx: OpContext,
     *,
@@ -187,7 +192,7 @@ def run(
     warnings: list[WarningObj] = []
     if snap.fallback_sha is not None:  # REQ-PERM-4
         warnings.append(make_warning("W_CONFIG_POLICY_FALLBACK", t, details=snap.fallback_details()))
-    loaded = load_board(ctx, cfg=cfg, roles=roles, store=store, now=now, mode="live")
+    loaded = load_board(ctx, snap=snap, store=store, now=now, mode="live")
     if loaded is None:
         raise OpError("E_NET_OFFLINE")
     board = loaded.board
@@ -205,9 +210,9 @@ def run(
     offset = decode_cursor(cursor_v, op=OP, list_name="tasks", snap=snap_id) if cursor_v is not None else 0
     page_rows = rows[offset:]
     tally = SanitizeTally()
-    expiry = _expiry_days(cfg)
+    expiry = Expiry.of(cfg)
     warnings.extend(expiring_warnings(t, board.tasks, login, now, expiry))  # los reclamos propios
-    tasks = [task_summary(r, expiry_days=expiry, tally=tally,
+    tasks = [task_summary(r, expiry=expiry, tally=tally,
                           wait=review_wait(r, cfg=cfg, roles=roles, me=login, now=now)) for r in page_rows]
     for row in page_rows:
         if row.anomalies and same_login(row.owner, login):

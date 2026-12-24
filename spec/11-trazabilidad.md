@@ -107,7 +107,7 @@ Solo Gemini CLI documenta una variable para sus subprocesos de shell (`GEMINI_CL
 | Otras operaciones que crean commits (`decision propose`, `sync-roles`) | como `save`; `Task` solo en `task/<n>`; `sync-roles` usa `AI-Use: none` | sí, si están en `task/<n>` |
 | Commit no gestionado (git a mano, o el agente llamando a `git commit`) | los que traiga | sí; sin `AI-Use` cuenta como `undeclared` |
 
-- **REQ-TRACE-10:** `save` DEBE derivar las líneas `Section` de las rutas `sections/<section-id>/**` que el commit modifica, no de las secciones que declara la tarea.
+- **REQ-TRACE-10:** `save` DEBE derivar las líneas `Section` de las rutas `sections/<section-id>/**` que el commit modifica, no de las secciones que declara la tarea. En una corrección (00-marco D-74), la sección es de otra persona: quién hizo el cambio lo dicen el commit y su sello, no el dueño de la carpeta.
 - **REQ-TRACE-11:** `save` NO DEBE escribir `Signed-off-by`.
 - **REQ-TRACE-12:** Si una operación que crea commits no recibe una declaración de uso, el núcleo DEBE escribir `AI-Use: undeclared`, salvo en `claim` y `sync-roles`, que según la tabla anterior escriben `AI-Use: none`.
 

@@ -25,8 +25,8 @@ Pasos, en el orden de 05 §9.18:
 8. ``submission_comment`` (reflejo): el comentario de entrega con el marcador ``submission``;
    una ronda nueva solo si cambió la cabeza (REQ-TASK-52).
 9. ``request_reviewers`` (reflejo): en una ronda nueva y si la tarea no estaba ya
-   ``in_review``, al ``lead`` (o al ``deputy`` si el autor es el ``lead``) y a quien pidió
-   cambios.
+   ``in_review``, al ``lead`` (o al ``deputy`` si el autor es el ``lead``), a los dueños de las
+   partes ajenas que corrige (00-marco D-74) y a quien pidió cambios.
 10. ``context``: el paquete de fase ``submission``, dentro del tope de 8 000 caracteres.
 
 No sella (REQ-TASK-79): el sello lo pone el CI en cada cabeza del PR. Al terminar copia los
@@ -42,8 +42,9 @@ from datetime import timezone
 from typing import TYPE_CHECKING, Any
 
 from .. import _meta
+from ..domain.approvals import foreign_parts
 from ..domain.marked import SanitizeTally
-from ..domain.tasks import derive_state
+from ..domain.tasks import busy_section, derive_state
 from ..domain.text import same_login
 from ..domain.trailers import trailer_block
 from ..forge.base import ForgeError, PullRequestExists
@@ -55,8 +56,10 @@ from .comments import own_comment, rebuild
 from .coordinator import Target, build_package, common_tasks, trim_package
 from .fit import envelope_size
 from .gitwork import counts, merge
+from .holds import busy_error
 from .prbody import hook_denials, render_body
 from .result import OpError, Result, WarningObj, make_warning, ok
+from .reviews import part_owners
 from .save import (
     Change,
     Trace,
@@ -78,7 +81,7 @@ from .save import (
     sync_remote,
     trace_warnings,
 )
-from .snapshot import CI_ACTORS, TaskEvidence, authz_from_roles, collect_task, task_branch
+from .snapshot import CI_ACTORS, TaskEvidence, authz_from_base, collect_task, task_branch
 from .steps import Steps
 from .trace import Aggregate, CommitTrace, aggregate, branch_commits, sections_of
 from .workspace import merge_in_progress
@@ -309,9 +312,9 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
         if not is_offline(ctx.inv.env):
             forge = ctx.forge()
             try:
-                fetched = refresh(forge, cfg=cfg, roles=roles, store=store, now=now)
+                fetched = refresh(forge, snap=snap, store=store, now=now)
                 pre = fetched.prefetch(work.number)
-                authz = authz_from_roles(roles, ci_actors=CI_ACTORS)
+                authz = authz_from_base(snap, ci_actors=CI_ACTORS)
                 ev = collect_task(forge, work.number, authz, base_branch=base, prefetch=pre)
             except ForgeError as exc:
                 if not is_network_error(exc):
@@ -324,6 +327,11 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
                 if not same_login(derived.owner, work.me):
                     raise OpError("E_CLAIM_NOT_HELD", details={"task": work.number, "owner": derived.owner})
                 state = derived.state
+                if state == "expired":  # la entrega renueva el reclamo: la parte tiene que seguir libre (REQ-TASK-85)
+                    parts = owner_and_sections(ev.snapshot, derived)[1]
+                    busy = busy_section(authz, work.number, work.me, parts, fetched.board.tasks)
+                    if busy is not None:
+                        raise busy_error(busy, authz, work.me)
         if state not in START:
             raise OpError("E_STATE_INVALID_TRANSITION", details={"task": work.number, "state": state})
         trace = commit_trace(ctx, ai_use=uses, ai_tool=tool, ai_model=model)
@@ -488,7 +496,8 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
     def body_for(replaces: int | None) -> str:
         return render_body(lang=lang, number=n, summary=text, replaces=replaces, parts=parts, ai_use=agg.ai_use,
                            assisted=agg.assisted_values, ai_note=note_text, decisions=decisions,
-                           hook_count=hook_denials(store.root, n, since), meta=meta, trailers=trailers)
+                           hook_count=hook_denials(store.root, n, since), meta=meta, trailers=trailers,
+                           foreign=foreign_parts(pre.me, pr_sections, roles.section_owner()))
 
     replaces = replaced[-1] if replaced else None
 
@@ -549,6 +558,9 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
         for review in pull.reviews if pull is not None and pull.number == pr.number else ():
             if review.state in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
                 latest[review.author.casefold()] = (review.author, review.state)
+        for owner in part_owners(snap, pre.me, pr_sections):  # D-74: los dueños de las partes que corrige
+            if not any(same_login(owner, w) for w in wanted):
+                wanted.append(owner)
         for author, state in latest.values():  # 04 §7 paso 10: también quien pidió cambios
             if state == "CHANGES_REQUESTED" and not same_login(author, pre.me) \
                     and not any(same_login(author, w) for w in wanted):

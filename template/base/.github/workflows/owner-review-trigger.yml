@@ -1,4 +1,4 @@
-name: editor-review-trigger
+name: owner-review-trigger
 on:
   pull_request_review:
     types: [submitted, dismissed]
@@ -6,7 +6,7 @@ permissions: {}
 jobs:
   trigger:
     # Corre la definición del merge commit del PR, que el PR puede cambiar: no tiene permisos,
-    # secretos ni pasos que lean el PR. Solo dispara el workflow_run de editor-review.yml, que
+    # secretos ni pasos que lean el PR. Solo dispara el workflow_run de owner-review.yml, que
     # decide con la definición de la rama por defecto (REQ-CI-60).
     runs-on: ubuntu-slim
     timeout-minutes: 1

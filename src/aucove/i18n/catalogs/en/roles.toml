@@ -46,6 +46,7 @@ outside_task_notes = "Session notes are not edited during the session: `aucove s
 outside_task_other = "The path is not within the scope of task #{task}."
 append_only = "The decision already exists in the base branch: decisions are neither modified nor deleted."
 section_not_owned = "Part {section} belongs to @{owner}."
+correction = "Part {section} belongs to @{owner}: this task corrects it, and its PR will need that person's approval."
 lead_only_path = "Only the lead or the deputy can change this path."
 editor_only_path = "Only the article editor can change this path."
 policy_unavailable = "There is no valid policy of the base branch."

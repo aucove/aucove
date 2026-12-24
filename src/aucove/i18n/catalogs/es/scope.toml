@@ -63,7 +63,7 @@ hint = "Pide que se amplíe la tarea o crea otra."
 
 [finding.E_PERM_SECTION_NOT_OWNED]
 message = "{file} está en la parte {section}, cuyo dueño es {owner}."
-hint = "Coordina con el dueño o propón una tarea suya."
+hint = "Coordina con el dueño o propón una tarea suya. Para admitir correcciones de otras personas, el proyecto necesita `owner-review.yml` en la rama base."
 
 [finding.E_PERM_NOT_A_MEMBER]
 message = "{login} no está en el roles.yaml de la rama base."

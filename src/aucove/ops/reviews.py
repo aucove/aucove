@@ -4,13 +4,14 @@
 
 La matriz de aprobación es la de 06 §3.2 (``domain.approvals``), siempre con la política de la
 base (REQ-PERM-16): ``lead`` y ``deputy`` aprueban, el editor del artículo suma R2 con
-``format: latex`` y ``mode: individual`` no pide aprobaciones.
+``format: latex``, el dueño de cada parte ajena que toca el PR suma R3 (00-marco D-74) y
+``mode: individual`` no pide aprobaciones.
 
 ``decide`` es ``review approve`` y ``review request-changes`` (05 §9.24), solo humanas:
 
 - El PR está abierto y no es borrador (``E_STATE_PR_NOT_OPEN``, ``E_STATE_PR_DRAFT``); el actor
-  no es su autor (``E_PERM_SELF_REVIEW``) y su rol lo permite: aprobar, un aprobador que cuenta;
-  pedir cambios, también el dueño de una parte tocada (``E_PERM_NOT_REVIEWER``).
+  no es su autor (``E_PERM_SELF_REVIEW``) y tiene un rol en el PR (``E_PERM_NOT_REVIEWER``): un
+  aprobador de R1 o R2, o el dueño de una parte tocada (R3; 06 REQ-PERM-62).
 - Lee el PR, sus archivos, los checks de la cabeza y las revisiones. Si el actor ya dejó esa
   misma revisión sobre esa cabeza, termina con ``created:false`` sin pedir nada.
 - La fase 2 de ``require_human`` muestra el resumen (cabeza, CI, archivos, lo que falta
@@ -23,7 +24,7 @@ base (REQ-PERM-16): ``lead`` y ``deputy`` aprueban, el editor del artículo suma
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +33,7 @@ from ..domain.approvals import (
     ApprovalPolicy,
     ReviewState,
     evaluate_approvals,
+    foreign_parts,
     last_approval_at,
     review_role,
     touches_latex,
@@ -44,6 +46,7 @@ from .result import OpError, Result, WarningObj, make_warning, ok
 from .steps import Steps
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from datetime import datetime
 
     from ..config.base import BaseSnapshot
@@ -53,7 +56,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BODY_MAX", "DECISION_STEPS", "MergeApproval", "approval_at_merge", "approval_policy", "approval_record", "decide",
-    "files_url", "pr_touches_latex", "render_decision", "review_states",
+    "files_url", "part_owners", "pr_sections", "pr_touches_latex", "render_decision", "review_states",
 ]
 
 DECISION_STEPS = ("recheck_head", "create_review")
@@ -94,19 +97,45 @@ def pr_touches_latex(files: Sequence[ChangedFile]) -> bool:
     return len(files) >= MAX_PR_FILES or touches_latex(p for f in files for p in (f.path, f.previous_path) if p)
 
 
+def pr_sections(files: Iterable[ChangedFile], declared: Collection[str]) -> list[str]:
+    """Las partes que toca el PR (``sections/<id>/**``), también por el origen de un renombre."""
+    names = frozenset(declared)
+    out: set[str] = set()
+    for path in (p for f in files for p in (f.path, f.previous_path) if p):
+        try:
+            info = classify(canonical(path, "/", False), names, symlinked=False)
+        except (InvalidPath, OutsideRepo):
+            continue
+        if info.cls == "section" and info.section:
+            out.add(info.section)
+    return sorted(out)
+
+
+def part_owners(snap: BaseSnapshot, author: str, sections: Iterable[str]) -> list[str]:
+    """Los dueños de las partes ajenas entre ``sections``: su aprobación hace falta (R3, 06 §3.2)."""
+    owners = foreign_parts(author, sections, snap.roles.section_owner()).values()
+    return sorted(set(owners), key=str.casefold)
+
+
 def approval_at_merge(snap: BaseSnapshot, pull: PullRequest, files: Sequence[ChangedFile],
-                      reviews: Sequence[Review]) -> MergeApproval:
+                      reviews: Sequence[Review], *, parts: bool = True) -> MergeApproval:
     """``evaluate_approvals`` con la cabeza al integrar y solo las revisiones anteriores a la
-    integración; en un PR abierto, todas. Lo comparten ``ci audit`` (09 REQ-CI-46) y ``metrics``."""
+    integración; en un PR abierto, todas. Lo comparten ``ci audit`` (09 REQ-CI-46) y ``metrics``.
+
+    ``parts=False`` deja fuera R3: ``metrics`` solo tiene los dueños de hoy, y una parte que cambió
+    de dueño después de integrarse parecería una integración sin aprobación.
+    """
     touches = pr_touches_latex(files)
+    owners = part_owners(snap, pull.author, pr_sections(files, snap.roles.section_owner())) if parts else []
     merged_at = pull.merged_at
     states = [r for r in review_states(reviews)
               if merged_at is None or r.submitted_at is None or r.submitted_at <= merged_at]
     pol = approval_policy(snap)
-    approval = evaluate_approvals(pull.author, pull.head_sha, touches, states, pol)
+    approval = evaluate_approvals(pull.author, pull.head_sha, touches, states, pol, owners)
     no_deputy = (approval.unsatisfiable == ("no_deputy",) and not approval.missing and not approval.blocking
                  and same_login(pull.author, snap.roles.lead))
-    return MergeApproval(approval, no_deputy, last_approval_at(pull.author, pull.head_sha, touches, states, pol))
+    return MergeApproval(approval, no_deputy,
+                         last_approval_at(pull.author, pull.head_sha, touches, states, pol, owners))
 
 
 def approval_record(forge: ForgeAdapter, snap: BaseSnapshot, number: int, *, merge_audit: str | None,
@@ -114,8 +143,8 @@ def approval_record(forge: ForgeAdapter, snap: BaseSnapshot, number: int, *, mer
     """El registro ``approval-record/v1`` del PR ``number`` (11-trazabilidad §4.3, REQ-TRACE-45).
 
     ``snap`` es la política del primer padre del commit de squash (REQ-TRACE-48): la de ``--before``
-    en ``ci audit``. Lee el PR, sus archivos (si toca LaTeX) y sus revisiones; ``None`` si el PR no
-    existe. ``source.api`` es la URL de la API de GitHub o, en otra forja, la del PR.
+    en ``ci audit``. Lee el PR, sus archivos (si toca LaTeX y qué partes) y sus revisiones; ``None``
+    si el PR no existe. ``source.api`` es la URL de la API de GitHub o, en otra forja, la del PR.
     """
     from ..domain.approval_record import Fetched, RolesAtBase, derive_approval_record
 
@@ -129,8 +158,9 @@ def approval_record(forge: ForgeAdapter, snap: BaseSnapshot, number: int, *, mer
     caps = forge.capabilities()
     api = (f"https://api.github.com/repos/{caps.repo.owner}/{caps.repo.name}/pulls/{number}" if caps.forge == "github"
            else pull.url)
-    at_base = RolesAtBase(roles.source_sha12, role_map, approval_policy(snap),
-                          pr_touches_latex(forge.list_pull_request_files(number)))
+    files = forge.list_pull_request_files(number)
+    owners = part_owners(snap, pull.author, pr_sections(files, roles.section_owner()))
+    at_base = RolesAtBase(roles.source_sha12, role_map, approval_policy(snap), pr_touches_latex(files), tuple(owners))
     return derive_approval_record(pull, forge.list_reviews(number), roles=at_base, profile=caps.profile,
                                   merge_audit=merge_audit, fetched=Fetched(caps.forge, api, fetched_at))
 
@@ -161,8 +191,12 @@ def _written(review: Review, head: str) -> dict[str, object]:
     return {"id": review.id, "state": review.state, "commit_id": review.commit_sha or head}
 
 
-def _summary(t: Translator, pull: Any, event: str, ci: str, paths: Sequence[str], missing: Sequence[str]) -> str:
-    """El resumen de la fase 2 (05 §9.24): el mismo contenido que destaca ``review show``."""
+def _summary(t: Translator, pull: Any, event: str, ci: str, paths: Sequence[str], missing: Sequence[str],
+             own_parts: Sequence[str]) -> str:
+    """El resumen de la fase 2 (05 §9.24): el mismo contenido que destaca ``review show``.
+
+    Con ``own_parts``, quien aprueba es el dueño de esas partes (R3) y no integra el PR.
+    """
     key = "approve" if event == "APPROVE" else "request_changes"
     title = " ".join(pull.title.split())
     lines = [
@@ -178,7 +212,8 @@ def _summary(t: Translator, pull: Any, event: str, ci: str, paths: Sequence[str]
     if ci == "failure":
         lines.append(t("review.confirm.ci_failing"))
     if event == "APPROVE":
-        lines.append(t("review.confirm.merge_on_web", url=pull.url))
+        lines.append(t("review.confirm.as_owner", parts=", ".join(own_parts)) if own_parts
+                     else t("review.confirm.merge_on_web", url=pull.url))
     return "\n".join(lines)
 
 
@@ -212,18 +247,11 @@ def decide(ctx: OpContext, *, op: str, event: str, pr: object, body: object) -> 
     files = forge.list_pull_request_files(n)
     paths = [f.path for f in files] + [f.previous_path for f in files if f.previous_path]
     owners = roles.section_owner()
-    touched: set[str] = set()
-    for path in paths:
-        try:
-            info = classify(canonical(path, str(project.root), False), frozenset(owners), symlinked=False)
-        except (InvalidPath, OutsideRepo):
-            continue
-        if info.cls == "section" and info.section:
-            touched.add(info.section)
+    touched = pr_sections(files, owners)
     pol = approval_policy(snap)
     touches = touches_latex(paths)
-    role = review_role(me, pull.author, touches, sorted(touched), owners, pol)
-    if role != "approver" and not (event == "REQUEST_CHANGES" and role == "owner"):
+    role = review_role(me, pull.author, touches, touched, owners, pol)
+    if role == "none":
         raise OpError("E_PERM_NOT_REVIEWER", details={"pr": n, "login": me, "role": role})
     checks = forge.get_checks(pull.head_sha)
     ci = _CI_STATE.get(checks.overall, "unknown")
@@ -235,6 +263,7 @@ def decide(ctx: OpContext, *, op: str, event: str, pr: object, body: object) -> 
     data: dict[str, object] = {"pr": n, "created": False}
     if event == "APPROVE":
         data["merge_url"] = pull.url
+        data["role_in_review"] = role
     mine = [r for r in reviews if same_login(r.author, me) and r.state in _COUNTED]
     if mine and mine[-1].state == state and mine[-1].commit_sha == head:  # la misma revisión ya está
         for step in DECISION_STEPS:
@@ -246,8 +275,11 @@ def decide(ctx: OpContext, *, op: str, event: str, pr: object, body: object) -> 
         steps.effect("forge_create", f"pr#{n}", t(f"review.effect.{challenge.replace('-', '_')}", pr=n,
                                                        sha=head[:12]))
         return steps.dry_result(warnings)
-    approval = evaluate_approvals(pull.author, head, touches, review_states(reviews), pol)
-    proof = ctx.confirm_human(challenge, str(n), _summary(t, pull, event, ci, paths, approval.required_from))
+    approval = evaluate_approvals(pull.author, head, touches, review_states(reviews), pol,
+                                  part_owners(snap, pull.author, touched))
+    mine_parts = [s for s in touched if same_login(owners[s], me)] if role == "owner" else []
+    proof = ctx.confirm_human(challenge, str(n),
+                              _summary(t, pull, event, ci, paths, approval.required_from, mine_parts))
 
     def recheck() -> None:
         again = forge.get_pull_request(n)
@@ -272,5 +304,7 @@ def render_decision(result: Result, t: Translator) -> str:
     if not data.get("created"):
         return t("review.done.exists", pr=data.get("pr"), sha=sha)
     if review.get("state") == "APPROVED":
+        if data.get("role_in_review") == "owner":  # el dueño de una parte no integra (R3)
+            return t("review.done.approve_owner", pr=data.get("pr"), sha=sha)
         return t("review.done.approve", pr=data.get("pr"), sha=sha, url=data.get("merge_url", ""))
     return t("review.done.request_changes", pr=data.get("pr"), sha=sha)

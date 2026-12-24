@@ -18,8 +18,10 @@
 # - milestone del ítem: solo en los que aún no tienen rutas concretas (skills, H4).
 # - early: la ruta llegó a la plantilla antes que el resto de su hito, así que ya va en el
 #   manifiesto del hito anterior. Se quita cuando milestone pasa a ese hito.
-# - formats de una ruta: un subconjunto de los del ítem, para una sola ruta (los workflows del
-#   editor del artículo solo existen con format: latex, 09-ci REQ-CI-57).
+# - formats de una ruta: un subconjunto de los del ítem, para una sola ruta.
+# - required = false en una ruta: la plantilla la trae y conv.tree.missing todavía no la exige. Los
+#   workflows de las aprobaciones de los dueños (00-marco D-74) son así hasta el cierre de H4: un
+#   proyecto creado antes tiene que poder subir de versión y agregarlos en una tarea posterior.
 # - formats: formatos de project.yaml en los que el ítem existe y se exige (D-43; D-36 enmendada);
 #   sin la clave, todos. La plantilla publicada es la variante latex (REQ-CONV-1), así que
 #   in_template habla de ella; un ítem solo de format: none (in_template = false) está en el render
@@ -189,9 +191,9 @@ paths = [
   { path = ".github/workflows/compile.yml", milestone = "H2" },
   { path = ".github/workflows/validate.yml", milestone = "H2" },
   { path = ".github/workflows/seal.yml", milestone = "H2" },  # D-50 (c): ci seal en H2; primera corrida real en H3
-  # El editor del artículo (00-marco D-56; 09-ci §4.5): solo con format: latex.
-  { path = ".github/workflows/editor-review.yml", milestone = "H3", formats = ["latex"] },
-  { path = ".github/workflows/editor-review-trigger.yml", milestone = "H3", formats = ["latex"] },
+  # Las aprobaciones de los dueños de las partes y del editor (00-marco D-56 y D-74; 09-ci §4.5).
+  { path = ".github/workflows/owner-review.yml", milestone = "H3", required = false },
+  { path = ".github/workflows/owner-review-trigger.yml", milestone = "H3", required = false },
   { path = ".github/workflows/main-broken.yml", milestone = "H3" },
   { path = ".github/workflows/expire-claims.yml", milestone = "H3" },
 ]

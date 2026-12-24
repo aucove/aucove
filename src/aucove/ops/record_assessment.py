@@ -140,7 +140,7 @@ def run(ctx: OpContext, *, task: object = None, phase: object = None, head_sha: 
     warnings: list[WarningObj] = []
     if snap.fallback_sha is not None:
         warnings.append(make_warning("W_CONFIG_POLICY_FALLBACK", t, details=snap.fallback_details()))
-    loaded = load_board(ctx, cfg=cfg, roles=roles, store=store, now=now, mode="auto")
+    loaded = load_board(ctx, snap=snap, store=store, now=now, mode="auto")
     if loaded is None:
         raise OpError("E_NET_OFFLINE")
     board = loaded.board

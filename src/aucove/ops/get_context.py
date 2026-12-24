@@ -38,11 +38,11 @@ from typing import TYPE_CHECKING, Any
 from .. import _meta
 from ..domain.marked import TITLE_MAX, SanitizeTally, data_block, marked, nonce_clashes, sanitize
 from ..domain.permissions import WRITABLE
-from ..domain.tasks import ACTIVE
+from ..domain.tasks import ACTIVE, HOLDING
 from ..domain.text import same_login
 from ..i18n import LANGS, Translator, translator
 from .base_docs import BaseDocs, guide_excerpt, read_base_docs
-from .board import Board, TaskView, expiring_warnings, load_board, owner_and_sections
+from .board import Board, Expiry, TaskView, expiring_warnings, load_board, owner_and_sections
 from .coordinator import Target, build_package, common_tasks, trim_package
 from .fit import envelope_size, fit
 from .result import OpError, Result, WarningObj, make_warning, ok
@@ -113,17 +113,18 @@ def _current(ctx: OpContext, board: Board | None) -> _Current:
     return _Current(branch, number, None, None, (), None)
 
 
-def _allowed_paths(current: _Current, login: str | None, sections_owner: Mapping[str, str]) -> list[str]:
+def _allowed_paths(current: _Current, login: str | None, sections_owner: Mapping[str, str], *,
+                   corrections: bool) -> list[str]:
     """Patrones de 06-permisos §2.4 que la tarea actual le abre a la persona (modo session).
 
-    Las partes efectivas de la tarea que son suyas y los archivos nuevos de
-    ``memory/decisions/``. Las notas (``memory/notes/``) las escribe ``submit``, nunca la
+    Las partes efectivas de la tarea, suyas o, con ``corrections``, de otra persona (00-marco D-74), y
+    los archivos nuevos de ``memory/decisions/``. Las notas (``memory/notes/``) las escribe ``submit``, nunca la
     sesión; las rutas de ``lead`` de quien es responsable o suplente las cuenta el resumen.
     """
     if current.task is None or current.state not in WRITABLE or not same_login(current.claimant, login):
         return []
-    mine = [s for s in current.sections if same_login(sections_owner.get(s), login)]
-    return [*(f"sections/{s}/**" for s in mine), "memory/decisions/*.md"]
+    parts = [s for s in current.sections if corrections or same_login(sections_owner.get(s), login)]
+    return [*(f"sections/{s}/**" for s in parts), "memory/decisions/*.md"]
 
 
 def _alerts(
@@ -134,11 +135,11 @@ def _alerts(
     now: datetime,
     cfg: Any,
     roles: Any,
-    expiry_days: int,
-    warning_days: int,
+    expiry: Expiry,
     pending: bool = False,
 ) -> list[dict[str, object]]:
     out: list[dict[str, object]] = []
+    owners = roles.section_owner()
 
     def add(kind: str, number: int | None, key: str, **fmt: object) -> None:
         message = t(key, **fmt)
@@ -152,9 +153,9 @@ def _alerts(
             if mine and row.state == "expired":
                 add("claim_expired", row.number, "context.alert.claim_expired", task=row.number, name=_meta.NAME)
             elif mine and row.state in ("claimed", "changes_requested"):
-                expires = row.expires_at(expiry_days)
+                expires = row.expires_at(expiry)
                 when = datetime.fromisoformat(expires[:-1] + "+00:00") if expires else None
-                if when is not None and when - now <= timedelta(days=warning_days):
+                if when is not None and when - now <= timedelta(days=expiry.notice(row.correction)):
                     add("claim_expiring", row.number, "context.alert.claim_expiring", task=row.number,
                         date=expires[:10] if expires else "")
             if mine and row.state == "changes_requested" and row.pr is not None:
@@ -167,6 +168,11 @@ def _alerts(
             ):
                 add("review_requested", row.number, "context.alert.review_requested", task=row.number,
                     pr=row.pr.number)
+            if row.correction and not mine and row.state in HOLDING:  # le corrigen una parte (REQ-TASK-86)
+                parts = [s for s in row.sections if same_login(owners.get(s), login)]
+                if parts:
+                    add("section_held", row.number, "context.alert.section_held", task=row.number,
+                        login=row.owner, parts=", ".join(f"`{s}`" for s in parts), name=_meta.NAME)
         if board.profile == "advisory":
             add("profile_advisory", None, "context.alert.profile_advisory")
     if roles.deputy is None and getattr(cfg, "mode", "group") == "group":
@@ -438,11 +444,11 @@ def _task_context(
     """Paquete de 04 §8.2 de la tarea ``number``; ``None`` si la forja no responde."""
     from ..domain.tasks import derive_state
     from ..forge.base import ForgeError
-    from .snapshot import authz_from_roles, collect_task
+    from .snapshot import authz_from_base, collect_task
 
     try:
         forge = ctx.forge()
-        evidence = collect_task(forge, number, authz_from_roles(snap.roles), base_branch=snap.project.base_branch)
+        evidence = collect_task(forge, number, authz_from_base(snap), base_branch=snap.project.base_branch)
     except (ForgeError, OpError) as exc:
         if isinstance(exc, OpError) and exc.code == "E_STATE_NOT_A_TASK":
             raise
@@ -482,7 +488,7 @@ def build(
         warnings.append(make_warning("W_CONFIG_POLICY_FALLBACK", t, details=snap.fallback_details()))
     mode = "offline" if offline else ("refresh" if refresh else "auto")
     failure: list[str] = []
-    loaded = load_board(ctx, cfg=cfg, roles=roles, store=store, now=now, mode=mode,  # type: ignore[arg-type]
+    loaded = load_board(ctx, snap=snap, store=store, now=now, mode=mode,  # type: ignore[arg-type]
                         failure=failure)
     board = loaded.board if loaded is not None else None
     source = loaded.source if loaded is not None else "local"
@@ -503,12 +509,10 @@ def build(
         login = ident.login if ident is not None else None
     me = me_block(login, roles)
     current = _current(ctx, board)
-    allowed = _allowed_paths(current, login, roles.section_owner())
-    limits = cfg.limits
-    expiry_days = _int_setting(limits, "claim_expiry_days", 14, 1, 90)
-    warning_days = _int_setting(limits, "expiry_warning_days", 3, 1, 30)
+    allowed = _allowed_paths(current, login, roles.section_owner(), corrections=snap.corrections)
+    expiry = Expiry.of(cfg)
     if board is not None:
-        warnings.extend(expiring_warnings(t, board.tasks, login, now, expiry_days))
+        warnings.extend(expiring_warnings(t, board.tasks, login, now, expiry))
     settings = cfg.context
     max_chars = _int_setting(settings, "max_chars", DEFAULT_MAX_CHARS, 2000, 9000)
     wanted = _int_setting(settings, "recent_decisions", 5, 0, 10)
@@ -519,13 +523,11 @@ def build(
         docs = BaseDocs()
     plan = docs.plan_text.encode("utf-8") if docs.plan_text is not None else None
     pending = setup_pending(plan, roles, getattr(cfg, "mode", "group"))
-    alerts = _alerts(t, board, login, now=now, cfg=cfg, roles=roles, expiry_days=expiry_days,
-                     warning_days=warning_days, pending=pending)
+    alerts = _alerts(t, board, login, now=now, cfg=cfg, roles=roles, expiry=expiry, pending=pending)
     # El resumen es un archivo generado: va en el idioma del proyecto (REQ-OPS-67, REQ-ARCH-70).
     md_t = translator(cfg.language) if cfg.language in LANGS else t
     md_alerts = alerts if md_t.lang == t.lang else _alerts(
-        md_t, board, login, now=now, cfg=cfg, roles=roles, expiry_days=expiry_days, warning_days=warning_days,
-        pending=pending,
+        md_t, board, login, now=now, cfg=cfg, roles=roles, expiry=expiry, pending=pending,
     )
     active = [r for r in (board.tasks if board is not None else ()) if r.state in ACTIVE]
     mine = [r for r in active if same_login(r.owner, login)]

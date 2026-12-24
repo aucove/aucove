@@ -10,6 +10,7 @@ El punto de partida es un repositorio recién creado desde la plantilla publicad
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,11 +21,13 @@ import pytest
 from aucove import _meta
 from aucove.config.project import parse_project
 from aucove.config.schemas import validate_result
+from aucove.domain.checks import OWNER_REVIEW_WORKFLOW
 from aucove.forge.base import RepoRef
 from aucove.forge.fake import FakeClock, FakeForge
 from aucove.i18n import translator
 from aucove.localstore.store import IdentityCache, Store
 from aucove.ops import init as init_op
+from aucove.ops.init_files import core_range
 from aucove.ops.result import Result
 from tests.board_world import NOW, Typed, World, at, clean_env
 from tests.conftest import GitRepo, isolated_git_env, load_tool
@@ -139,7 +142,7 @@ def test_a_fresh_enforced_repository(tmp_path: Path) -> None:
     assert review["required_approving_review_count"] == 1 and review["allowed_merge_methods"] == ["squash"]
     checks = next(r for r in base["rules"] if r["type"] == "required_status_checks")["parameters"]
     assert [c["context"] for c in checks["required_status_checks"]] == [
-        f"{_meta.NAME}/build", f"{_meta.NAME}/validate", f"{_meta.NAME}/editor-review"]
+        f"{_meta.NAME}/build", f"{_meta.NAME}/validate", f"{_meta.NAME}/editor-review", f"{_meta.NAME}/owner-review"]
     # Lo que quedó en git: un commit en origin/main con AI-Use: none, y el árbol limpio
     message = w.repo.git("log", "-1", "--format=%B", "origin/main")
     assert message.startswith("Configura el proyecto con init") and message.rstrip().endswith("AI-Use: none")
@@ -299,6 +302,107 @@ def test_regenerate_writes_only_generated_files(tmp_path: Path) -> None:
     assert "Opening" in (w.repo.path / ".github/ISSUE_TEMPLATE/task.yml").read_text(encoding="utf-8")
     mixed = run_init(w, regenerate=True, language="es")
     assert mixed.error is not None and mixed.error.code == "E_VALIDATION_INPUT"
+
+
+# -- admitir correcciones en un proyecto que ya existe (00-marco D-74; 01 §10.7) -----------------------
+
+OWNER_WORKFLOWS = [OWNER_REVIEW_WORKFLOW.replace(".yml", "-trigger.yml"), OWNER_REVIEW_WORKFLOW]
+
+
+def _pin(w: World, version: str) -> str:
+    """Cambia ``core`` y ``core_pin`` en el árbol; devuelve el texto anterior de ``project.yaml``."""
+    path = w.repo.path / "project.yaml"
+    before = path.read_text(encoding="utf-8")
+    text, n = re.subn(r'^core_pin: ".*?"', f'core_pin: "{version}"', before, flags=re.M)
+    text, m = re.subn(r'^core: ".*?"', f'core: "{core_range(version)}"', text, flags=re.M)
+    assert n == m == 1
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return before
+
+
+def _merge(w: World, message: str) -> None:
+    """Lo que hay en el árbol queda integrado en la base, como tras un PR del responsable."""
+    w.repo.git("add", "-A")
+    w.repo.commit(message)
+    w.repo.push("main")
+    w.repo.fetch()
+
+
+def _required(w: World) -> list[str]:
+    rulesets = w.forge.admin_state()["rulesets"].values()
+    base = next(r for r in rulesets if r["name"] == f"{_meta.NAME}-base")
+    checks = next(r for r in base["rules"] if r["type"] == "required_status_checks")["parameters"]
+    return [c["context"] for c in checks["required_status_checks"]]
+
+
+@pytest.fixture
+def older(tmp_path: Path) -> World:
+    """Un proyecto creado con una versión anterior a D-74, con sus protecciones aplicadas."""
+    template = load_tool("render_template").render_files("en", fmt="latex")
+    owner, trigger = (template[p] for p in reversed(OWNER_WORKFLOWS))
+    old = {p.replace("owner-review", "editor-review"): data.replace(b"owner-review", b"editor-review")
+           for p, data in zip(reversed(OWNER_WORKFLOWS), (owner, trigger), strict=True)}
+    w = init_world(tmp_path, files=old)
+    w.repo.commit("sin owner-review", remove=OWNER_WORKFLOWS)
+    w.repo.push("main")
+    w.repo.fetch()
+    assert run_init(w).ok
+    if any((w.repo.path / p).exists() for p in OWNER_WORKFLOWS):  # init los repuso: es la plantilla de hoy
+        w.repo.commit("sin owner-review", remove=OWNER_WORKFLOWS)
+    _pin(w, "0.1.0rc1")
+    _merge(w, "La versión anterior")
+    result = valid(run_init(w))  # la base corre otra versión: ni crea los workflows ni exige el check
+    assert result.ok and not any((w.repo.path / p).exists() for p in OWNER_WORKFLOWS)
+    assert f"{_meta.NAME}/owner-review" not in _required(w)
+    assert any("init --regenerate" in s and "another task" in s for s in result.data["pending_steps"])  # type: ignore[union-attr]
+    Store(w.repo.path).write_identity(IdentityCache(LEAD, w.forge.identity().id, FAR), token_fp=None)
+    return w
+
+
+def test_an_existing_project_gets_corrections_in_three_steps(older: World) -> None:
+    w = older
+    _pin(w, _meta.__version__)  # 1. la tarea que sube la versión: el validate de la base no conoce el workflow (SB06)
+    first = valid(run_init(w, regenerate=True))
+    assert first.ok, first.error
+    assert not any(f["path"] in OWNER_WORKFLOWS for f in first.data["files"])  # type: ignore[index]
+    assert any("in another task" in s for s in first.data["pending_steps"])  # type: ignore[union-attr]
+    _merge(w, "Sube la versión")
+    second = valid(run_init(w, regenerate=True))  # 2. otra tarea, con la versión nueva ya en la base
+    assert [(f["path"], f["action"]) for f in second.data["files"]] == [  # type: ignore[index]
+        *((p, "created") for p in OWNER_WORKFLOWS), ("REUSE.toml", "updated")]  # el crédito de la plantilla
+    assert codes(second) == ["W_STATE_INIT_FILES_PENDING"]
+    assert any(f"GitHub will require `{_meta.NAME}/owner-review`" in s for s in second.data["pending_steps"])  # type: ignore[union-attr]
+    template = load_tool("render_template").render_files("en", fmt="latex")
+    assert all((w.repo.path / p).read_bytes() == template[p] for p in OWNER_WORKFLOWS)
+    _merge(w, "Admite correcciones")
+    third = valid(run_init(w))  # 3. init exige el check
+    assert third.ok and third.data["files"] == []  # type: ignore[index]  # nada más que entregar
+    assert protections(third)[f"ruleset:{_meta.NAME}-base"] == "applied"
+    assert _required(w)[-1] == f"{_meta.NAME}/owner-review" and f"{_meta.NAME}/editor-review" in _required(w)
+    assert not any("owner-review" in s for s in third.data["pending_steps"])  # type: ignore[union-attr]
+    assert (w.repo.path / ".github/workflows/editor-review.yml").is_file()  # el par anterior se conserva
+    assert valid(run_init(w, regenerate=True)).data["files"] == []  # type: ignore[index]  # y no hay nada más que agregar
+
+
+def test_init_with_the_new_version_leaves_the_workflows_ready(older: World) -> None:
+    """Con la base ya en la versión nueva, ``init`` los deja en el árbol y no exige el check todavía."""
+    _pin(older, _meta.__version__)
+    _merge(older, "Sube la versión")
+    result = valid(run_init(older))
+    assert [f["path"] for f in result.data["files"]] == [*OWNER_WORKFLOWS, "REUSE.toml"]  # type: ignore[index]
+    assert result.data["pushed"] is False  # type: ignore[index]
+    assert f"{_meta.NAME}/owner-review" not in _required(older)
+    assert any("Once `owner-review.yml` is merged, run" in s for s in result.data["pending_steps"])  # type: ignore[union-attr]
+
+
+def test_a_changed_workflow_is_not_touched(older: World) -> None:
+    own = b"name: owner-review\non: workflow_dispatch\n"
+    _pin(older, _meta.__version__)
+    (older.repo.path / OWNER_REVIEW_WORKFLOW).write_bytes(own)
+    _merge(older, "Con su propio workflow")
+    result = run_init(older, regenerate=True)
+    assert [f["path"] for f in result.data["files"]] == [OWNER_WORKFLOWS[0], "REUSE.toml"]  # type: ignore[index]
+    assert (older.repo.path / OWNER_REVIEW_WORKFLOW).read_bytes() == own
 
 
 def test_init_is_human_only(tmp_path: Path) -> None:

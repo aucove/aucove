@@ -143,7 +143,7 @@ Anything that starts with `aucove`, such as `aucove doctor`, is a terminal comma
 
 ## What the agent does not do
 
-- Touch other people's parts. If something needs to change there, it helps you ask its owner.
+- Touch another person's part on its own. If you ask it to, it corrects it in a separate submission, which the owner has to approve: [When something happens › With other people](when-something-happens.md#with-other-people).
 - Approve, accept tasks or merge. A person decides that.
 - Make up references. Citations come from the group's bibliography.
 - Upload personal data, credentials or raw data.

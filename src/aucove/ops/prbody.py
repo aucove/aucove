@@ -135,8 +135,13 @@ def render_body(
     hook_count: int,
     meta: Mapping[str, Any],
     trailers: str,
+    foreign: Mapping[str, str] | None = None,
 ) -> str:
-    """Cuerpo completo del PR de la tarea ``number``."""
+    """Cuerpo completo del PR de la tarea ``number``.
+
+    ``foreign`` son las partes de otras personas que corrige, con su dueño (00-marco D-74): el PR
+    los menciona, porque su aprobación hace falta.
+    """
     out = [f"## {lang('tasks.pr.summary')}", "", user_text(summary), "", f"## {lang('tasks.pr.task')}", "",
            f"Closes #{number}"]
     if replaces is not None:
@@ -149,6 +154,9 @@ def render_body(
             out.append("- " + lang("tasks.pr.part", section=section, files=shown) + more)
     else:
         out.append(lang("tasks.pr.no_parts"))
+    if foreign:
+        named = ", ".join(f"`{s}` (@{o})" for s, o in sorted(foreign.items()))
+        out += ["", lang("tasks.pr.correction", parts=named)]
     out += ["", f"## {lang('tasks.pr.ai')}", ""]
     if list(ai_use) == ["none"]:
         out.append(lang("tasks.pr.ai_none"))

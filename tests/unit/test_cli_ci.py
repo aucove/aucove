@@ -72,7 +72,8 @@ def test_real_modules_provide_the_ci_commands() -> None:
 
 def test_ci_modules_are_the_contract_ones() -> None:
     assert registry.CI_MODULES == (
-        "ops.ci_plan", "ops.ci_comment", "ops.ci_base_report", "ops.ci_seal", "ops.ci_editor_review", "ops.ci_audit",
+        "ops.ci_plan", "ops.ci_comment", "ops.ci_base_report", "ops.ci_seal", "ops.ci_editor_review",
+        "ops.ci_owner_review", "ops.ci_audit",
     )
 
 

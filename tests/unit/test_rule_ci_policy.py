@@ -256,31 +256,32 @@ def test_the_project_key_only_in_the_seal_step_of_integration() -> None:
 
 def test_pull_request_target_only_in_validate_yml_and_seal_yml() -> None:
     """SB06 (10-seguridad, D-45): ``validate.yml``, el sello de la entrega en ``seal.yml`` y, desde
-    H3, la aprobación del editor en ``editor-review.yml`` (09-ci §4.5)."""
+    H3, las aprobaciones de ``owner-review.yml`` (09-ci §4.5) y de su antecesor, ``editor-review.yml``."""
     prt = GOOD.replace("  pull_request:\n", "  pull_request_target:\n")
     (finding,) = run({WF: prt})
     assert detail("pull_request_target") in finding.message
-    assert "seal.yml" in detail("pull_request_target") and "editor-review.yml" in detail("pull_request_target")
+    assert all(name in detail("pull_request_target") for name in ("seal.yml", "owner-review.yml", "editor-review.yml"))
     assert run({".github/workflows/validate.yml": prt}) == []
     assert run({".github/workflows/seal.yml": prt}) == []
-    assert run({".github/workflows/editor-review.yml": prt}) == []
+    assert run({OWNER_REVIEW: prt}) == [] and run({EDITOR_REVIEW: prt}) == []
     assert ci_policy.PRT_WORKFLOWS == frozenset(
-        {".github/workflows/validate.yml", ".github/workflows/seal.yml", ".github/workflows/editor-review.yml"})
+        {".github/workflows/validate.yml", ".github/workflows/seal.yml", OWNER_REVIEW, EDITOR_REVIEW})
     # Otro nombre, otra extensión u otra grafía son otros workflows para GitHub.
     for other in (".github/workflows/Seal.yml", ".github/workflows/seal.yaml", ".github/workflows/seal-2.yml"):
         assert [f.path for f in run({other: prt})] == [other], other
 
 
-WORKFLOW_RUN = GOOD.replace("  pull_request:\n", "  workflow_run:\n    workflows: [editor-review-trigger]\n")
-EDITOR_REVIEW = ".github/workflows/editor-review.yml"
+WORKFLOW_RUN = GOOD.replace("  pull_request:\n", "  workflow_run:\n    workflows: [owner-review-trigger]\n")
+OWNER_REVIEW = ".github/workflows/owner-review.yml"
+EDITOR_REVIEW = ".github/workflows/editor-review.yml"  # el de los proyectos anteriores a D-74
 
 
-def test_workflow_run_only_in_editor_review_yml() -> None:
-    """SB06 desde H3: ``workflow_run`` solo en ``editor-review.yml`` (09-ci REQ-CI-60)."""
-    assert ci_policy.WORKFLOW_RUN_WORKFLOWS == frozenset({EDITOR_REVIEW})
-    assert run({EDITOR_REVIEW: WORKFLOW_RUN}) == []
+def test_workflow_run_only_in_the_approval_workflows() -> None:
+    """SB06 desde H3: ``workflow_run`` solo en ``owner-review.yml`` y ``editor-review.yml`` (09-ci REQ-CI-60)."""
+    assert ci_policy.WORKFLOW_RUN_WORKFLOWS == frozenset({OWNER_REVIEW, EDITOR_REVIEW})
+    assert run({OWNER_REVIEW: WORKFLOW_RUN}) == [] and run({EDITOR_REVIEW: WORKFLOW_RUN}) == []
     for other in (WF, ".github/workflows/validate.yml", ".github/workflows/seal.yml",
-                  ".github/workflows/editor-review-trigger.yml", ".github/workflows/Editor-Review.yml"):
+                  ".github/workflows/owner-review-trigger.yml", ".github/workflows/Owner-Review.yml"):
         (finding,) = run({other: WORKFLOW_RUN})
         assert detail("workflow_run") in finding.message, other
 
@@ -291,17 +292,17 @@ def test_workflow_run_checkouts_follow_req_ci_29() -> None:
     pr_checkout = WORKFLOW_RUN.replace(
         "        with: { persist-credentials: false }\n",
         "        with: { persist-credentials: false, ref: '${{ github.event.workflow_run.head_sha }}' }\n")
-    keys = {f.message for f in run({EDITOR_REVIEW: pr_checkout})}
+    keys = {f.message for f in run({OWNER_REVIEW: pr_checkout})}
     assert keys == {"CI policy: " + detail("prt_checkout_path", job="test") + ".",
                     "CI policy: " + detail("prt_checkout_same_repo", job="test") + "."}
 
 
 @pytest.mark.parametrize("fmt", ["latex", "none"])
 def test_the_rendered_template_passes(fmt: str) -> None:
-    """Los workflows del render (con los del editor solo en ``latex``) cumplen la regla."""
+    """Los workflows del render, los mismos en los dos formatos, cumplen la regla."""
     files = load_tool("render_template").render_files("es", fmt=fmt)
     workflows = {rel: data.decode("utf-8") for rel, data in files.items() if rel.startswith(".github/workflows/")}
-    assert (EDITOR_REVIEW in workflows) is (fmt == "latex")
+    assert OWNER_REVIEW in workflows and EDITOR_REVIEW not in workflows
     assert run(workflows) == []
 
 

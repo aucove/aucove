@@ -25,6 +25,9 @@ instantánea completa de 04 §1.1, salvo en las tareas terminadas:
 **Plazo de revisión** (06-permisos §8): ``review_wait`` dice si un PR lleva más de
 ``review.sla_hours`` sin revisar desde su última entrega, la de ``last_submission_at`` (04 §1.5).
 
+**Correcciones** (00-marco D-74): ``TaskView.correction`` marca la tarea que declara la parte de
+otra persona. Vence antes (``Expiry``) y ``status`` y ``context`` la explican a quien le toca.
+
 **Cachés** (01 §7.3): ``forge-snapshot.json`` guarda el tablero completo con clave
 ``{"repo"}``; está fresco 10 min y se puede usar hasta 7 días sin red. ``tasks/<n>.json``
 conserva el ``local_branch`` que escriben ``claim`` y ``switch``. Nada de esto guarda un
@@ -52,15 +55,17 @@ from ..domain.tasks import (
     blocked_ok,
     derive_state,
     effective_sections,
+    foreign_sections,
     last_submission_at,
     resolve_owner,
 )
 from ..domain.text import same_login
 from ..forge.base import ForgeError, ForgeNotFound
-from .snapshot import CI_ACTORS, TASK_LABEL, Prefetch, TaskEvidence, authz_from_roles, bulk_snapshot, collect_task
+from .snapshot import CI_ACTORS, TASK_LABEL, Prefetch, TaskEvidence, authz_from_base, bulk_snapshot, collect_task
 from .snapshot import task_branch, task_number
 
 if TYPE_CHECKING:
+    from ..config.base import BaseSnapshot
     from ..config.project import ProjectConfig
     from ..config.roles import Roles
     from ..forge.base import Checks, ForgeAdapter, Issue, PullRequest, Ref
@@ -75,6 +80,7 @@ __all__ = [
     "USABLE_S",
     "BaseView",
     "Board",
+    "Expiry",
     "Fetched",
     "LoadMode",
     "Loaded",
@@ -158,6 +164,32 @@ class PrView:
     head_sha: str | None = None
     updated_at: str | None = None
     submitted_at: str | None = None  # last_submission_at (04 §1.5); None en las terminadas
+    waiting_on: tuple[str, ...] = ()  # solo falta la aprobación de estos dueños (04 §1.5; D-74)
+
+
+@dataclass(frozen=True)
+class Expiry:
+    """Los plazos de ``limits`` en días sin actividad (04 §4.2)."""
+
+    claim: int  # claim_expiry_days
+    correction: int  # correction_expiry_days: una corrección aparta la parte de otra persona (D-74)
+    warning: int  # expiry_warning_days
+
+    @classmethod
+    def of(cls, cfg: ProjectConfig) -> Expiry:
+        def days(key: str, default: int) -> int:
+            value = cfg.limits.get(key, default)
+            return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else default
+
+        return cls(days("claim_expiry_days", 14), days("correction_expiry_days", 2), days("expiry_warning_days", 3))
+
+    def days(self, correction: bool) -> int:
+        """Días sin actividad que tarda en vencer un reclamo."""
+        return self.correction if correction else self.claim
+
+    def notice(self, correction: bool) -> float:
+        """Cuántos días antes de vencer se avisa; en una corrección, no antes de la mitad del plazo."""
+        return min(self.warning, self.correction / 2) if correction else self.warning
 
 
 @dataclass(frozen=True)
@@ -179,13 +211,14 @@ class TaskView:
     closed_at: str | None
     last_activity_at: str | None
     blocked: bool  # flag:blocked válida: el reclamo no vence (REQ-TASK-34)
+    correction: bool = False  # declara la parte de otra persona (00-marco D-74); solo con reclamante
 
-    def expires_at(self, expiry_days: int) -> str | None:
+    def expires_at(self, expiry: Expiry) -> str | None:
         """Vencimiento del reclamo (04 §4.2): solo ``claimed`` y ``changes_requested``."""
         if self.state not in ("claimed", "changes_requested") or self.blocked:
             return None
         last = _parse(self.last_activity_at)
-        return _iso(last + timedelta(days=expiry_days)) if last is not None else None
+        return _iso(last + timedelta(days=expiry.days(self.correction))) if last is not None else None
 
 
 @dataclass(frozen=True)
@@ -234,6 +267,7 @@ def board_to_json(board: Board) -> dict[str, object]:
         out = dict(p.__dict__)
         out["requested_reviewers"] = list(p.requested_reviewers)
         out["labels"] = list(p.labels)
+        out["waiting_on"] = list(p.waiting_on)
         return out
 
     tasks = []
@@ -318,6 +352,7 @@ def _pr_from(raw: object) -> PrView | None:
         head_sha=_str(raw, "head_sha", null=True) if "head_sha" in raw else None,
         updated_at=_str(raw, "updated_at", null=True) if "updated_at" in raw else None,
         submitted_at=_str(raw, "submitted_at", null=True) if "submitted_at" in raw else None,
+        waiting_on=_strs(raw, "waiting_on") if "waiting_on" in raw else (),
     )
 
 
@@ -365,6 +400,7 @@ def board_from_json(data: Mapping[str, Any]) -> Board | None:
                     closed_at=_str(raw, "closed_at", null=True),
                     last_activity_at=_str(raw, "last_activity_at", null=True),
                     blocked=_bool(raw, "blocked"),
+                    correction=_bool(raw, "correction") if "correction" in raw else False,
                 )
             )
         profile = data.get("profile")
@@ -395,7 +431,7 @@ def load_cached(store: Store, repo: str) -> Board | None:
 EXPIRING_WINDOW = timedelta(hours=24)  # W_CLAIM_EXPIRING (05 §12.2)
 
 
-def expiring(tasks: Iterable[TaskView], login: str | None, now: datetime, expiry_days: int) -> list[tuple[int, str]]:
+def expiring(tasks: Iterable[TaskView], login: str | None, now: datetime, expiry: Expiry) -> list[tuple[int, str]]:
     """Las tareas de ``login`` cuyo reclamo vence en menos de 24 h, o ya venció sin la etiqueta.
 
     Solo corre el reloj de ``claimed`` y ``changes_requested`` sin ``flag:blocked`` válida
@@ -405,7 +441,7 @@ def expiring(tasks: Iterable[TaskView], login: str | None, now: datetime, expiry
     for row in tasks:
         if not same_login(row.owner, login):
             continue
-        expires = row.expires_at(expiry_days)
+        expires = row.expires_at(expiry)
         when = _parse(expires)
         if expires is not None and when is not None and when - now < EXPIRING_WINDOW:
             out.append((row.number, expires))
@@ -413,12 +449,12 @@ def expiring(tasks: Iterable[TaskView], login: str | None, now: datetime, expiry
 
 
 def expiring_warnings(t: Any, tasks: Iterable[TaskView], login: str | None, now: datetime,
-                      expiry_days: int) -> list[Any]:
+                      expiry: Expiry) -> list[Any]:
     """``W_CLAIM_EXPIRING`` por cada reclamo propio de ``expiring`` (``context``, ``status`` y ``save``)."""
     from .result import make_warning
 
     return [make_warning("W_CLAIM_EXPIRING", t, details={"task": n, "expires_at": at})
-            for n, at in expiring(tasks, login, now, expiry_days)]
+            for n, at in expiring(tasks, login, now, expiry)]
 
 
 # -- plazo de revisión (06-permisos §8) -----------------------------------------------------
@@ -429,7 +465,7 @@ class ReviewWait:
     """La espera de la revisión de un PR (REQ-PERM-49)."""
 
     overdue: bool  # supera review.sla_hours
-    ask: str | None  # desde el doble, el suplente a quien pedírsela
+    ask: str | None  # desde el doble, a quién pedírsela: el suplente o el dueño que falta
 
 
 def _sla(cfg: ProjectConfig) -> timedelta:
@@ -441,16 +477,18 @@ def review_wait(task: TaskView, *, cfg: ProjectConfig, roles: Roles, me: str | N
     """El reloj corre desde la última entrega mientras el PR espera su revisión.
 
     No corre con el PR en borrador, aprobado o con cambios pedidos, ni en ``mode: individual``, donde
-    nadie revisa. No se sugiere al suplente si es el autor del PR o si es ``me``, quien consulta.
+    nadie revisa. No se sugiere al suplente si es el autor del PR o si es ``me``, quien consulta. En
+    una corrección que solo espera al dueño de una parte (D-74), se le pide a él.
     """
     pr = task.pr
     since = _parse(pr.submitted_at) if pr is not None else None
     if (pr is None or since is None or task.state != "in_review" or pr.review != "pending"
             or cfg.mode == "individual"):
         return ReviewWait(False, None)
-    waited, limit, deputy = now - since, _sla(cfg), roles.deputy
-    ask = waited >= 2 * limit and not same_login(deputy, pr.author) and not same_login(deputy, me)
-    return ReviewWait(waited > limit, deputy if ask else None)
+    waited, limit = now - since, _sla(cfg)
+    who = pr.waiting_on[0] if pr.waiting_on else roles.deputy
+    ask = waited >= 2 * limit and not same_login(who, pr.author) and not same_login(who, me)
+    return ReviewWait(waited > limit, who if ask else None)
 
 
 # -- derivación ---------------------------------------------------------------------------
@@ -487,7 +525,8 @@ def _fingerprint(
             for n in sorted(p.number for p in pulls)
             if n in reviews
         },
-        "authz": [authz.lead, authz.deputy, sorted(authz.section_owner.items()), sorted(authz.ci_actors)],
+        "authz": [authz.lead, authz.deputy, sorted(authz.section_owner.items()), sorted(authz.ci_actors),
+                  authz.corrections],
         "base": base_branch,
     }
     canon = json.dumps(doc, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
@@ -508,6 +547,7 @@ class _Derivation:
     last_activity_at: str | None
     blocked: bool
     submitted_at: str | None  # última entrega del PR
+    waiting_on: tuple[str, ...] = ()  # dueños que faltan en una corrección (D-74)
 
 
 def owner_and_sections(snapshot: Any, derived: Derived) -> tuple[str | None, tuple[str, ...]]:
@@ -554,6 +594,7 @@ def _derive_full(evidence: TaskEvidence) -> _Derivation:
         last_activity_at=_iso(_last_activity(evidence, derived)),
         blocked=blocked_ok(snap, derived.owner),
         submitted_at=_iso(last_submission_at(pull, derived.owner)[0]) if pull is not None else None,
+        waiting_on=derived.waiting_on,
     )
 
 
@@ -598,6 +639,7 @@ def _cached_derivation(store: Store, number: int, repo: str, fingerprint: str, n
             last_activity_at=_str(view, "last_activity_at", null=True),
             blocked=_bool(view, "blocked"),
             submitted_at=_str(view, "submitted_at", null=True),
+            waiting_on=_strs(view, "waiting_on") if "waiting_on" in view else (),
         )
     except _Bad:
         return None
@@ -631,6 +673,7 @@ def _write_task_cache(
             "last_activity_at": d.last_activity_at,
             "blocked": d.blocked,
             "submitted_at": d.submitted_at,
+            "waiting_on": list(d.waiting_on),
         }
     try:
         store.write(f"tasks/{number}.json", data, key={"repo": repo})
@@ -709,6 +752,7 @@ def _pr_view(
         head_sha=pr.head_sha,
         updated_at=_iso(pr.updated_at),
         submitted_at=d.submitted_at,
+        waiting_on=d.waiting_on,
     )
 
 
@@ -746,15 +790,10 @@ class Fetched:
                         reviews={p.number: self.reviews[p.number] for p in pulls if p.number in self.reviews})
 
 
-def refresh(
-    forge: ForgeAdapter,
-    *,
-    cfg: ProjectConfig,
-    roles: Roles,
-    store: Store,
-    now: datetime,
-) -> Fetched:
-    """Lee la forja, deriva cada tarea y escribe las cachés. Propaga los ``ForgeError``."""
+def refresh(forge: ForgeAdapter, *, snap: BaseSnapshot, store: Store, now: datetime) -> Fetched:
+    """Lee la forja, deriva cada tarea con la política de la base y escribe las cachés. Propaga los
+    ``ForgeError``."""
+    cfg = snap.project
     login = forge.identity().login
     try:
         caps = forge.capabilities()
@@ -763,7 +802,7 @@ def refresh(
     # La clave de las cachés es forge.repo de la base, la misma con la que se leen sin red.
     repo = cfg.forge_repo or f"{forge.repo.owner}/{forge.repo.name}"
     base_branch = cfg.base_branch
-    authz = authz_from_roles(roles)
+    authz = authz_from_base(snap)
 
     issues = forge.list_issues(labels=[TASK_LABEL], state="all")
     broken = forge.list_issues(labels=[MAIN_BROKEN], state="open")
@@ -841,6 +880,7 @@ def refresh(
                 closed_at=_closed_at(issue, d, tp),
                 last_activity_at=d.last_activity_at,
                 blocked=d.blocked,
+                correction=bool(foreign_sections(authz, d.owner, d.sections)),
             )
         )
     board = Board(
@@ -894,8 +934,7 @@ class Loaded:
 def load_board(
     ctx: OpContext,
     *,
-    cfg: ProjectConfig,
-    roles: Roles,
+    snap: BaseSnapshot,
     store: Store,
     now: datetime,
     mode: LoadMode,
@@ -913,7 +952,7 @@ def load_board(
       de su fábrica usa la caché (``context`` nunca falla por la forja, REQ-OPS-43).
     - ``offline`` (SessionStart, 07-hooks REQ-HOOK-17): solo la caché, sin red.
     """
-    repo = cfg.forge_repo
+    repo = snap.project.forge_repo
     cached = load_cached(store, repo) if repo else None
     if cached is not None and cached.age_s(now) > USABLE_S:
         cached = None
@@ -925,7 +964,7 @@ def load_board(
 
     reason: str
     try:
-        fetched = refresh(ctx.forge(), cfg=cfg, roles=roles, store=store, now=now)
+        fetched = refresh(ctx.forge(), snap=snap, store=store, now=now)
         return Loaded(fetched.board, "live", fetched, None)
     except ForgeError as exc:
         if mode == "live" and not is_network_error(exc):

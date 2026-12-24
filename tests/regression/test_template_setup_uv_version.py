@@ -32,7 +32,7 @@ SETUP_UV = "astral-sh/setup-uv"
 EXACT_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 FRAMEWORK_CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 # Todos los workflows de la plantilla con setup-uv (09-ci REQ-CI-47 vale para todos), también los
-# que tienen su propio módulo de pruebas (seal.yml, editor-review.yml) y los de H3.
+# que tienen su propio módulo de pruebas (seal.yml, owner-review.yml) y los de H3.
 WITH_SETUP_UV: tuple[str, ...] = tuple(sorted(
     p.name for p in WORKFLOWS_DIR.glob("*.yml") if f"uses: {SETUP_UV}@" in p.read_text(encoding="utf-8")
 ))

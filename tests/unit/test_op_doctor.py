@@ -21,7 +21,7 @@ import pytest
 from aucove import _meta
 from aucove.config.roles import parse_roles
 from aucove.config.schemas import validate_result
-from aucove.domain.checks import required_checks
+from aucove.domain.checks import OWNER_REVIEW_WORKFLOW, required_checks
 from aucove.evidence.verify import missing_extra
 from aucove.domain.taskbody import parse_task_body, render_task_body
 from aucove.forge.base import NULL_SHA, BaseNotDefault, Capabilities, Identity, LabelEvent, NoTokenError, RefActivity, RepoRef
@@ -43,6 +43,7 @@ from aucove.ops.protections import (
 )
 from aucove.ops.registry import REGISTRY, invoke
 from aucove.ops.result import Result
+from aucove.ops.rules.ci_policy import VALIDATE_WORKFLOW
 from aucove.render.generated import GENERATED_PATHS, generated_files
 from aucove.render.mcp import MCP_JSON_PATH, mcp_json
 from aucove.ops.doctor import EXPIRE_FILE
@@ -59,6 +60,8 @@ NOW = "2026-10-09T12:00:00Z"
 IDS = {"ana": 1, "bruno": 2, "carla": 3, "dario": 4}
 SOURCE = _meta.ENV_PREFIX + "GITHUB_TOKEN"  # la fuente del token que informa el falso (08 §5.1)
 FORGE_CHECKS = ("identity", "membership", "forge_reachable", "profile", "merge-settings")
+# Los requeridos de una base sin owner-review.yml, como la de estos repositorios (00-marco D-74).
+LATEX_CHECKS = required_checks("latex", corrections=False)
 
 
 def pinned_to(version: str) -> str:
@@ -155,7 +158,7 @@ def env_for(tmp: Path, base: Mapping[str, str] | None = None, *, launcher: bool 
 
 
 def fake_forge(viewer: str = "bruno", *, profile: str = "enforced", rules: str = "ruleset", individual: bool = False,
-               fmt: str = "latex", applied: bool = True, **options: object) -> FakeForge:
+               fmt: str = "latex", corrections: bool = False, applied: bool = True, **options: object) -> FakeForge:
     """El repositorio de ``project.yaml`` en un FakeForge, visto por ``viewer``.
 
     ana administra y los demás de ``roles.yaml`` escriben, con los ids de ``IDS``. Con
@@ -180,8 +183,8 @@ def fake_forge(viewer: str = "bruno", *, profile: str = "enforced", rules: str =
         # 09-ci §6: expire-claims corre a diario en la base (REQ-CI-31)
         forge.seed_workflow_run(EXPIRE_FILE, branch="main", sha=base, conclusion="success", event="schedule")
     if rules == "ruleset" and profile == "enforced":
-        admin.upsert_ruleset(BASE_RULESET, base_ruleset("main", checks=required_checks(fmt), individual=individual,
-                                                        bypass_id=None))
+        checks = required_checks(fmt, corrections=corrections)
+        admin.upsert_ruleset(BASE_RULESET, base_ruleset("main", checks=checks, individual=individual, bypass_id=None))
         admin.upsert_ruleset(TASK_RULESET, task_ruleset())
     elif rules == "none":
         forge.seed_admin(fresh=True)
@@ -671,7 +674,7 @@ def test_an_inactive_person_warns(tmp_path: Path) -> None:
 
 def test_enforced_with_the_base_ruleset_is_ok(tmp_path: Path, repo: GitRepo) -> None:
     profile = checks_of(run_op(repo.path, env_for(tmp_path, repo.env)))["profile"]
-    expected = translator("es")("doctor.profile.ok_enforced", ruleset=BASE_RULESET, checks=", ".join(required_checks("latex")))
+    expected = translator("es")("doctor.profile.ok_enforced", ruleset=BASE_RULESET, checks=", ".join(LATEX_CHECKS))
     assert profile == {"id": "profile", "status": "ok", "message": expected, "fix": None}
 
 
@@ -687,7 +690,7 @@ def test_missing_required_checks_are_listed(tmp_path: Path, repo: GitRepo) -> No
     result = run_op(repo.path, env_for(tmp_path, repo.env), forge=fake_forge(rules="default"))
     profile = checks_of(result)["profile"]
     assert profile["status"] == "warn"
-    missing = [f"check:{c}" for c in required_checks("latex")]
+    missing = [f"check:{c}" for c in LATEX_CHECKS]
     assert translator("es")("doctor.profile.warn_missing", missing=", ".join(missing)) in str(profile["message"])
     rules = next(w for w in result.warnings if w.code == "W_FORGE_RULES_NOT_APPLIED")
     assert rules.details == {"missing": missing}
@@ -832,7 +835,7 @@ def test_a_disabled_task_ruleset_warns(tmp_path: Path, repo: GitRepo) -> None:
 def test_a_base_ruleset_with_other_rules_warns(tmp_path: Path, repo: GitRepo) -> None:
     """REQ-PERM-32 y REQ-PERM-33: exactamente las reglas de 06 §4.7 (aquí sobra una ``update``)."""
     forge = fake_forge()
-    payload = base_ruleset("main", checks=required_checks("latex"), individual=False, bypass_id=None)
+    payload = base_ruleset("main", checks=LATEX_CHECKS, individual=False, bypass_id=None)
     payload["rules"].append({"type": "update"})
     admin_of(forge).upsert_ruleset(BASE_RULESET, payload)  # type: ignore[attr-defined]
     result = run_op(repo.path, env_for(tmp_path, repo.env), forge=forge)
@@ -844,7 +847,7 @@ def test_a_base_ruleset_with_other_rules_warns(tmp_path: Path, repo: GitRepo) ->
 
 def test_a_disabled_base_ruleset_is_not_applied(tmp_path: Path, repo: GitRepo) -> None:
     forge = fake_forge()
-    payload = base_ruleset("main", checks=required_checks("latex"), individual=False, bypass_id=None)
+    payload = base_ruleset("main", checks=LATEX_CHECKS, individual=False, bypass_id=None)
     admin_of(forge).upsert_ruleset(BASE_RULESET, {**payload, "enforcement": "disabled"})  # type: ignore[attr-defined]
     result = run_op(repo.path, env_for(tmp_path, repo.env), forge=forge)
     profile = checks_of(result)["profile"]
@@ -856,7 +859,7 @@ def test_a_disabled_base_ruleset_is_not_applied(tmp_path: Path, repo: GitRepo) -
 def test_with_a_deputy_the_base_ruleset_has_no_bypass(tmp_path: Path, repo: GitRepo) -> None:
     """REQ-PERM-21: el lead lo ve y avisa; quien no puede editar el ruleset no ve los actores."""
     forge = administering_lead()
-    payload = base_ruleset("main", checks=required_checks("latex"), individual=False, bypass_id=IDS["ana"])
+    payload = base_ruleset("main", checks=LATEX_CHECKS, individual=False, bypass_id=IDS["ana"])
     admin_of(forge).upsert_ruleset(BASE_RULESET, payload)  # type: ignore[attr-defined]
     lead = checks_of(run_op(repo.path, env_for(tmp_path, repo.env, email=noreply("ana")), forge=forge))["profile"]
     assert lead["status"] == "warn"
@@ -869,7 +872,7 @@ def test_without_deputy_the_lead_may_bypass_pull_requests(tmp_path: Path) -> Non
     """REQ-PERM-19 y REQ-PERM-20: sin suplente, el lead como único actor, con ``pull_request``."""
     repo = new_repo(tmp_path, roles="no-deputy")
     forge = administering_lead()
-    payload = base_ruleset("main", checks=required_checks("latex"), individual=False, bypass_id=IDS["ana"])
+    payload = base_ruleset("main", checks=LATEX_CHECKS, individual=False, bypass_id=IDS["ana"])
     admin_of(forge).upsert_ruleset(BASE_RULESET, payload)  # type: ignore[attr-defined]
     result = run_op(repo.path, env_for(tmp_path, repo.env, email=noreply("ana")), forge=forge)
     assert checks_of(result)["profile"]["status"] == "ok"
@@ -1111,6 +1114,33 @@ def test_skill_files_fail_generated_files(tmp_path: Path) -> None:
     result = run_op(repo.path, env_for(tmp_path, repo.env))
     assert result.error is not None and result.error.code == "E_CONFIG_DOCTOR_FAILED"
     assert result.error.details == {"failed": ["generated_files"]}
+
+
+@pytest.mark.parametrize(("login", "files", "expected"), [
+    ("ana", (VALIDATE_WORKFLOW,), "warn"),
+    ("bruno", (VALIDATE_WORKFLOW,), "ok"),  # solo lo ve quien lo puede agregar
+    ("ana", (VALIDATE_WORKFLOW, OWNER_REVIEW_WORKFLOW), "ok"),
+    ("ana", (), "ok"),  # un repositorio sin los workflows de la plantilla
+])
+def test_a_project_without_the_owner_review_workflow(tmp_path: Path, login: str, files: tuple[str, ...],
+                                                     expected: str) -> None:
+    """00-marco D-74: sin él, nadie puede corregir la parte de otra persona."""
+    repo = new_repo(tmp_path, extra={f: "name: x\n" for f in files})
+    result = run_op(repo.path, env_for(tmp_path, repo.env, email=noreply(login)),
+                    forge=fake_forge(login, corrections=OWNER_REVIEW_WORKFLOW in files))
+    check = checks_of(result)["generated_files"]
+    assert check["status"] == expected
+    if expected == "warn":
+        assert "owner-review.yml" in str(check["message"]) and "init --regenerate" in str(check["fix"])
+
+
+def test_corrections_need_their_required_check(tmp_path: Path) -> None:
+    """Con el workflow en la base, el ruleset tiene que exigir el check: lo aplica ``init``."""
+    repo = new_repo(tmp_path, extra={OWNER_REVIEW_WORKFLOW: "name: owner-review\n"})
+    env = env_for(tmp_path, repo.env)
+    profile = checks_of(run_op(repo.path, env))["profile"]  # el ruleset de fake_forge no lo exige
+    assert profile["status"] == "warn" and f"check:{_meta.NAME}/owner-review" in str(profile["message"])
+    assert checks_of(run_op(repo.path, env, forge=fake_forge(corrections=True)))["profile"]["status"] == "ok"
 
 
 def test_invalid_roles_yaml_fails(tmp_path: Path, repo: GitRepo) -> None:

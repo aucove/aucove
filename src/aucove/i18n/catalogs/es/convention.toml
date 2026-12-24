@@ -214,7 +214,7 @@ hint = "La única importación admitida en `AGENTS.md` es `@memory/constitution.
 
 [finding.conv.agents.modified]
 message = "La sección {number} difiere del render de la convención."
-hint = "Las secciones 1 a 6 no se editan; las reglas propias van en la sección 7."
+hint = "Las secciones 1 a 6 son las de la plantilla: no se editan, y las reglas propias van en la 7. Si nadie las editó, cambiaron con esta versión: cópialas de la plantilla."
 
 [finding.conv.claude.content]
 message = "Contenido de `CLAUDE.md` inválido: {problem}."

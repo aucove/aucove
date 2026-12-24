@@ -127,8 +127,8 @@ message = "The task does not declare any parts."
 hint = "Ask for parts to be added to the task's Issue."
 
 [error.E_CLAIM_SECTION_BUSY]
-message = "Another active task declares the same part and `exclusive_sections` is enabled."
-hint = "Wait until that task is submitted or coordinate with its owner."
+message = "Someone is already working on that part."
+hint = "Wait until that task is merged or talk to the person who holds it; if the part is yours, you can release that task with `aucove release <n>`."
 
 [error.E_CLAIM_RESERVED]
 message = "The task has an active handoff to another person."
@@ -144,7 +144,7 @@ hint = "Another role performs this operation."
 
 [error.E_PERM_SECTION_NOT_OWNED]
 message = "The part belongs to someone else."
-hint = "Coordinate with the owner or propose a task for them."
+hint = "Coordinate with the owner or propose a task for them. To correct it yourself, the project needs the `owner-review.yml` workflow, which the lead adds."
 
 [error.E_PERM_OUTSIDE_TASK]
 message = "The path is not among those the task declares."
@@ -359,7 +359,8 @@ W_STATE_OUT_OF_SCOPE_DROPPED = "An `auto_base` resolution dropped changes outsid
 W_STATE_MAIN_BROKEN = "There is an open `main-broken` Issue: the base branch is broken."
 W_CLAIM_EXPIRING = "The claim expires in less than 24 h."
 W_CLAIM_LIMIT_EXCEEDED = "A race between your own operations exceeded the claim limit by one."
-W_CLAIM_SECTION_SHARED = "Another active task of the same owner declares the same part."
+W_CLAIM_SECTION_SHARED = "Another active task of yours declares the same part."
+W_CLAIM_NOT_RENEWED = "The work was saved, but the expired claim was not renewed: someone else is now working on the same part."
 W_VALIDATION_UNTRUSTED_SANITIZED = "Text marked as untrusted was sanitized."
 W_VALIDATION_CI_FAILING = "The PR's CI is not green."
 W_VALIDATION_UNCITED_OVERLAP = "The assessment does not cite any valid object; the effective verdict becomes `none`."

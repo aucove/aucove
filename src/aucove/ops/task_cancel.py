@@ -30,7 +30,7 @@ from ..i18n import LANGS, translator
 from .board import write_task_cache
 from .release import archive_work, has_work, open_pr
 from .result import OpError, Result, WarningObj, make_warning, ok
-from .snapshot import CI_ACTORS, authz_from_roles, read_task, task_branch
+from .snapshot import CI_ACTORS, authz_from_base, read_task, task_branch
 from .steps import Steps
 from .task_accept import check_task, staff_actor
 
@@ -77,7 +77,7 @@ def run(ctx: OpContext, *, task: object = None, reason: object = None) -> Result
         warnings.append(make_warning("W_CONFIG_POLICY_FALLBACK", t, details=snap.fallback_details()))
     forge = ctx.forge()
     me = staff_actor(snap, forge)
-    ev = read_task(forge, n, authz_from_roles(snap.roles, ci_actors=CI_ACTORS), base_branch=cfg.base_branch)
+    ev = read_task(forge, n, authz_from_base(snap, ci_actors=CI_ACTORS), base_branch=cfg.base_branch)
     if ev is None:
         raise OpError("E_STATE_NOT_A_TASK", details={"task": n})
     derived = derive_state(ev.snapshot)

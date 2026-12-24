@@ -28,15 +28,15 @@ description = "Tell whether you can create, modify or delete each path in the cu
 
 [mcp.tool.propose_task]
 title = "Propose a task"
-description = "Propose a new task: create its Issue with the parts it touches, the summary (body, without the form headings), the definition of done (done, one condition per item) and, if given, the plan.md IDs. It stays proposed until the lead accepts it. Use it when the requested work has no task or to split off another person's part (the split option of claim_task)."
+description = "Propose a new task: create its Issue with the parts it touches, the summary (body, without the form headings), the definition of done (done, one condition per item) and, if given, the plan.md IDs. It stays proposed until the lead accepts it. Use it when the requested work has no task or when the person asks to correct someone else's part: if none of the parts is theirs, next brings claim and it can be claimed without waiting. With note_in it creates no task: it leaves the proposal in the task of whoever is already working there (the note option of claim_task)."
 
 [mcp.tool.claim_task]
 title = "Claim a task"
-description = "Claim an open task of your parts: create its task/<n> branch, switch to it and return the claim-phase context package. Use it before starting work on a task; then assess the overlap and record it with record_overlap_assessment."
+description = "Claim an open task of your parts, or a correction of another person's part, whose PR will need the approval of foreign_sections: create its task/<n> branch, switch to it and return the claim-phase context package. If someone is already working on the part, it fails and options says what can be done: present it to the person. Use it before starting work on a task; then assess the overlap and record it with record_overlap_assessment."
 
 [mcp.tool.release_task]
 title = "Release a task"
-description = "Release a task you claimed: save and archive the published work, close its PR, delete the task/<n> branch and remove the assignment. Use it only if the person asks, for example to leave the task to someone else. It is not available on the web."
+description = "Release a task you claimed, or the correction someone else is making to your part: save and archive the published work, close its PR, delete the task/<n> branch and remove the assignment. Use it only if the person asks, for example to leave the task to someone else. It is not available on the web."
 
 [mcp.tool.save_work]
 title = "Save the work"

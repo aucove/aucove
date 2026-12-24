@@ -108,6 +108,7 @@ body_file = "File with the summary of the task."
 done = "One condition of the definition of done, on one line; can be repeated (1 to 20)."
 plan_refs = "`plan.md` ID the task refers to; can be repeated."
 idempotency_key = "Own key so the proposal is not duplicated (16 to 64 hex digits)."
+note_in = "Number of an active task: leave the proposal there as a comment instead of creating a new task."
 
 [cli.op.task.accept]
 summary = "Human only: accept a proposed task (removes `state:proposed`). Asks you to type `accept <n>`."
@@ -123,7 +124,7 @@ task = "Number of the task Issue."
 reason = "Reason for the cancellation, posted on the PR (at most 500 characters)."
 
 [cli.op.claim]
-summary = "Claim an open task: create its `task/<n>` branch and switch to it."
+summary = "Claim an open task, or the correction of another person's part: create its `task/<n>` branch and switch to it."
 
 [cli.op.claim.param]
 task = "Number of the task Issue."

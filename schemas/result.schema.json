@@ -363,6 +363,7 @@
         "W_CLAIM_EXPIRING",
         "W_CLAIM_LIMIT_EXCEEDED",
         "W_CLAIM_SECTION_SHARED",
+        "W_CLAIM_NOT_RENEWED",
         "W_VALIDATION_UNTRUSTED_SANITIZED",
         "W_VALIDATION_CI_FAILING",
         "W_VALIDATION_UNCITED_OVERLAP",
@@ -791,7 +792,7 @@
       "type": "boolean"
     },
     "ask_review_from": {
-      "description": "Desde el doble de review.sla_hours, el deputy a quien pedirle la revisión; si no, null (06-permisos REQ-PERM-49).",
+      "description": "Desde el doble de review.sla_hours, a quién pedirle la revisión: el deputy o, si solo falta el dueño de una parte que corrige el PR (00-marco D-74), él; si no, null (06-permisos REQ-PERM-49).",
       "oneOf": [
         {
           "$ref": "#/$defs/login"
@@ -2135,7 +2136,8 @@
                   "profile_advisory",
                   "deputy_missing",
                   "half_state",
-                  "setup_pending"
+                  "setup_pending",
+                  "section_held"
                 ]
               },
               "task": {
@@ -2716,6 +2718,17 @@
         "idempotency_key": {
           "type": "string",
           "pattern": "^[0-9a-f]{16,64}$"
+        },
+        "note_url": {
+          "description": "Solo con note_in: el comentario con la propuesta en esa tarea (04-tareas §3).",
+          "$ref": "#/$defs/url"
+        },
+        "next": {
+          "description": "claim si es una corrección que no espera la aceptación (00-marco D-74).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          }
         }
       }
     },
@@ -2862,6 +2875,27 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/op"
+          }
+        },
+        "foreign_sections": {
+          "description": "Solo en una corrección (00-marco D-74): las partes de otras personas, cuyo dueño tiene que aprobar el PR.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "section",
+              "owner"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "section": {
+                "$ref": "#/$defs/section_id"
+              },
+              "owner": {
+                "$ref": "#/$defs/login"
+              }
+            }
           }
         }
       }
@@ -3308,6 +3342,11 @@
           "minimum": 0
         },
         "threshold_days": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "correction_threshold_days": {
+          "description": "El plazo de las correcciones, si el proyecto las admite (04-tareas REQ-TASK-87).",
           "type": "integer",
           "minimum": 1
         },
@@ -3913,6 +3952,13 @@
         },
         "merge_url": {
           "$ref": "#/$defs/url"
+        },
+        "role_in_review": {
+          "description": "owner: aprobó como dueño de una parte que corrige el PR (R3 de 06-permisos §3.2), y no lo integra.",
+          "enum": [
+            "approver",
+            "owner"
+          ]
         }
       }
     },

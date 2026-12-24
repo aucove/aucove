@@ -64,9 +64,10 @@ Cierra la terminal, abre una nueva, comprueba todo con `aucove doctor` en la car
 
 1. Pide al responsable que te agregue en `roles.yaml` y que te asigne una parte.
 2. Trabaja siempre dentro de una tarea: proponla o reclámala antes de editar.
-3. Escribe solo en tu carpeta `sections/<section-id>/`, con una oración por línea. Si `project.yaml` dice `format: latex`, las rutas de `\input` e `\includegraphics` empiezan con `../sections/<section-id>/`.
+3. Escribe solo en las carpetas `sections/<section-id>/` de tu tarea, con una oración por línea. Si `project.yaml` dice `format: latex`, las rutas de `\input` e `\includegraphics` empiezan con `../sections/<section-id>/`.
 4. Antes de editar un archivo, comprueba si puedes hacerlo con `aucove check-path <ruta>`.
 5. Cita solo claves del grupo de Zotero; si falta una, pega su exportación en el `pending.bib` de tu parte (solo con LaTeX).
+6. Si ves un error en la parte de otra persona, corrígelo en una tarea que declare esa parte, sin esperar a que la acepten: su dueño aprueba el PR.
 
 ## Compilar en local
 

@@ -1,0 +1,22 @@
+id: a9-26-correction-lead-files
+description: >
+  Una corrección no abre los archivos del responsable ni los del editor: solo la parte que declara.
+covers: [a9:correction-lead-files]
+base: {extra_files: {.github/workflows/owner-review.yml: "name: owner-review\n"}}
+task: {number: 17, claimant: dario, sections: [results]}
+pr: {author: dario}
+changes:
+  - status: modified
+    path: sections/results/results.tex
+    content: |
+      \section{Resultados}
+      Resultados con la errata corregida.
+  - status: modified
+    path: plan.md
+    content: |
+      # Plan cambiado
+expect:
+  valid: false
+  checks: {scope: fail}
+  codes: [E_PERM_LEAD_ONLY_PATH]
+  paths: [plan.md]

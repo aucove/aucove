@@ -180,8 +180,9 @@ def _items(table: Mapping[str, object]) -> list[Mapping[str, object]]:
             milestone_key(entry.get("milestone"))
             if "require_dir" in entry:
                 _check_path(entry["require_dir"])
-            if not isinstance(entry.get("early", False), bool):
-                raise ManifestError(f"{item['spec']}: early debe ser un booleano")
+            for key in ("early", "required"):
+                if key in entry and not isinstance(entry[key], bool):
+                    raise ManifestError(f"{item['spec']}: {key} debe ser un booleano")
             entry_formats(item, entry)
         if "milestone" in item:
             milestone_key(item["milestone"])
@@ -204,7 +205,7 @@ def item_formats(item: Mapping[str, object]) -> tuple[str, ...]:
 
 def entry_formats(item: Mapping[str, object], entry: Mapping[str, object]) -> tuple[str, ...]:
     """Formatos de una ruta: los suyos (``formats`` de la entrada, un subconjunto de los del
-    ítem; así los workflows del editor del artículo solo van con ``latex``) o los del ítem."""
+    ítem) o los del ítem."""
     formats = item_formats(item)
     if "formats" not in entry:
         return formats
@@ -316,7 +317,8 @@ def build(
     """Manifiesto del render ``fmt`` y ``required-paths`` hasta ``milestone``, sin mirar la spec.
 
     ``required-paths`` no depende de ``fmt``: lleva las rutas de todos los formatos y, en
-    ``formats``, las que solo se exigen con algunos (D-36 enmendada).
+    ``formats``, las que solo se exigen con algunos (D-36 enmendada). Una ruta con ``required =
+    false`` va en el manifiesto y no en ``required-paths`` (00-marco D-74).
     """
     if fmt not in FORMATS:
         raise ManifestError(f"formato inválido: {fmt!r}")
@@ -339,7 +341,7 @@ def build(
             path = str(entry["path"])
             if in_render(item, fmt, entry):
                 manifest.update(path.replace("<id>", s) for s in sections)
-            if not item["required"]:
+            if not item["required"] or entry.get("required") is False:
                 continue
             require_dir = entry.get("require_dir")
             if require_dir is not None:

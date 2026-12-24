@@ -9,6 +9,7 @@ claim_expired = "El reclamo de la tarea #{task} venció; se renueva con `{name} 
 claim_expiring = "El reclamo de la tarea #{task} vence el {date} si no hay actividad."
 changes_requested = "En la tarea #{task} se pidieron cambios (PR #{pr})."
 review_requested = "Se pidió tu revisión en el PR #{pr} (tarea #{task})."
+section_held = "@{login} está corrigiendo {parts}, que es tuya, en la tarea #{task}: su PR necesitará tu aprobación. Mientras tanto, no puedes empezar otra tarea ahí. Se libera con `{name} release {task}`."
 profile_advisory = "El perfil de la forja es `advisory`: GitHub no exige las aprobaciones ni los checks; los controles son el CI y la revisión."
 deputy_missing = "`roles.yaml` no declara suplente: si el responsable no está, nadie puede aprobar."
 setup_pending = "Preparación pendiente: `plan.md` o `roles.yaml` siguen como los dejó init. Los completa el responsable ({lead}) en su tarea de preparación, con el skill `{skill}`."

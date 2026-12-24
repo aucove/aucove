@@ -23,9 +23,9 @@ estricto de ``config.yamlload`` y nunca se ejecuta nada. Hallazgos
   (``toJSON(github.event.pull_request)``), con notación de índice
   (``github.event['pull_request']['title']``) o como rama (``github.ref_name``).
 - SB06: ``pull_request_target`` solo en ``.github/workflows/validate.yml``,
-  ``.github/workflows/seal.yml`` (el sello de la entrega, 09-ci §7.4) y, desde H3,
-  ``.github/workflows/editor-review.yml`` (la aprobación del editor, 09-ci §4.5), cumpliendo
-  REQ-CI-29; ``workflow_run`` solo en ``editor-review.yml``. Un workflow con
+  ``.github/workflows/seal.yml`` (el sello de la entrega, 09-ci §7.4) y, desde H3, los de las
+  aprobaciones que GitHub no exige por sí solo (09-ci §4.5): ``owner-review.yml`` y su antecesor,
+  ``editor-review.yml``, cumpliendo REQ-CI-29; ``workflow_run``, solo en esos dos. Un workflow con
   ``workflow_run`` también tiene token de escritura y la definición de la rama por defecto,
   así que sus checkouts se revisan igual. En un workflow con ``pull_request_target`` (o
   ``workflow_run``):
@@ -71,6 +71,7 @@ from functools import lru_cache
 from ... import _meta
 from ...config.project import core_pin_line
 from ...config.yamlload import escape_pointer, line_for, load_with_lines
+from ...domain.checks import EDITOR_REVIEW_WORKFLOW, OWNER_REVIEW_WORKFLOW
 from ...domain.compat import satisfies
 from ...domain.findings import Finding
 from ...vcs.tree import is_regular_mode
@@ -81,11 +82,11 @@ CODE = "E_VALIDATION_CI_POLICY"
 WORKFLOWS_DIR = ".github/workflows/"
 VALIDATE_WORKFLOW = ".github/workflows/validate.yml"
 SEAL_WORKFLOW = ".github/workflows/seal.yml"
-EDITOR_REVIEW_WORKFLOW = ".github/workflows/editor-review.yml"
-# Los únicos workflows con pull_request_target en v0.1 (10-seguridad SB06; editor-review desde H3).
-PRT_WORKFLOWS: frozenset[str] = frozenset({VALIDATE_WORKFLOW, SEAL_WORKFLOW, EDITOR_REVIEW_WORKFLOW})
-# Y el único con workflow_run (09-ci REQ-CI-60).
-WORKFLOW_RUN_WORKFLOWS: frozenset[str] = frozenset({EDITOR_REVIEW_WORKFLOW})
+# Los que publican una aprobación como check; editor-review es el de antes de D-74 (09-ci REQ-CI-60). Son
+# los únicos con workflow_run.
+WORKFLOW_RUN_WORKFLOWS: frozenset[str] = frozenset({OWNER_REVIEW_WORKFLOW, EDITOR_REVIEW_WORKFLOW})
+# Los únicos workflows con pull_request_target en v0.1 (10-seguridad SB06).
+PRT_WORKFLOWS: frozenset[str] = frozenset({VALIDATE_WORKFLOW, SEAL_WORKFLOW}) | WORKFLOW_RUN_WORKFLOWS
 PROJECT_FILE = "project.yaml"
 # SB10 (00-marco D-72): el único job con la llave del proyecto, su environment y su secreto.
 EVIDENCE_JOB = "integration"

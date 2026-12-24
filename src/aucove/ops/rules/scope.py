@@ -37,7 +37,7 @@ from ...domain.taskbody import BODY_CODE, NO_SECTIONS_CODE, UNKNOWN_FIELD_CODE
 from ...domain.tasks import Derived
 from ...domain.text import same_login
 from ...forge.base import ForgeError
-from ..snapshot import PUSH_TYPES, TaskEvidence, authz_from_roles, collect_task, task_number, to_permission_task
+from ..snapshot import PUSH_TYPES, TaskEvidence, authz_from_base, collect_task, task_number, to_permission_task
 from .base import Change, RuleInput, RuleSpec, make_finding, unavailable
 
 __all__ = ["CODES", "MAX_PR_FILES", "RULE", "RULES", "SCOPE_WRITABLE", "generated_matches", "run"]
@@ -126,7 +126,7 @@ def run(inp: RuleInput) -> list[Finding]:
     else:
         if inp.forge is None:
             return [*out, unavailable(RULE, inp, t("scope.unavailable.forge"))]
-        authz = authz_from_roles(snap.roles)
+        authz = authz_from_base(snap)
         try:
             evidence = collect_task(inp.forge, number, authz, base_branch=snap.project.base_branch)
         except ForgeError as exc:

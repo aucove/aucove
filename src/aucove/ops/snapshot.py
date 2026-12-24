@@ -53,6 +53,7 @@ from ..domain.text import same_login
 from ..forge.base import ForgeNotFound, ForgeValidationError
 
 if TYPE_CHECKING:
+    from ..config.base import BaseSnapshot
     from ..config.roles import Roles
     from ..forge.base import Comment, CommitInfo, ForgeAdapter, Issue, PullRequest, Ref, RefActivity
     from ..forge.base import Review as ForgeReview
@@ -67,6 +68,7 @@ __all__ = [
     "TASK_LABEL",
     "Prefetch",
     "TaskEvidence",
+    "authz_from_base",
     "authz_from_roles",
     "build_task_snapshot",
     "bulk_snapshot",
@@ -120,14 +122,20 @@ def claim_subject(number: int) -> str:
     return f"{_meta.CLAIM_SUBJECT}{number}"
 
 
-def authz_from_roles(roles: Roles, *, ci_actors: Iterable[str] = CI_ACTORS) -> Authz:
+def authz_from_roles(roles: Roles, *, ci_actors: Iterable[str] = CI_ACTORS, corrections: bool = False) -> Authz:
     """``Authz`` de la instantánea con el ``roles.yaml`` de la base (04 §1.1, D-08)."""
     return Authz(
         lead=roles.lead,
         deputy=roles.deputy,
         ci_actors=frozenset(ci_actors),
         section_owner=dict(roles.section_owner()),
+        corrections=corrections,
     )
+
+
+def authz_from_base(snap: BaseSnapshot, *, ci_actors: Iterable[str] = CI_ACTORS) -> Authz:
+    """``authz_from_roles`` con la política de la base, que dice también si admite correcciones (D-74)."""
+    return authz_from_roles(snap.roles, ci_actors=ci_actors, corrections=snap.corrections)
 
 
 def parse_markers(body: str) -> list[tuple[str, dict[str, object]]]:

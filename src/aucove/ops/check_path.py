@@ -201,8 +201,11 @@ def _op_for(rel: str | None, root: Path) -> Literal["create", "modify"]:
 
 
 def _reason(t: Translator, d: Decision, cls: str, section: str | None, task: Task | None) -> str | None:
-    """Motivo localizado de una denegación o de una confirmación (máx. 300 caracteres)."""
+    """Motivo localizado de una denegación, de una confirmación o de una parte ajena que se puede
+    cambiar porque la tarea la corrige (00-marco D-74); máx. 300 caracteres."""
     if d.allow:
+        if d.requires_approval_of:
+            return clip(t("roles.check_path.reason.correction", section=section or "", owner=d.owner or ""), MAX_REASON)
         return clip(t("roles.check_path.reason.confirm"), MAX_REASON) if d.confirm else None
     code = d.code or "E_INTERNAL_UNEXPECTED"
     key = _REASON_KEYS.get(code, "internal")

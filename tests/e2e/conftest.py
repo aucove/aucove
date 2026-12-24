@@ -17,7 +17,7 @@ desde un directorio fuera del árbol validado, igual que los workflows de la pla
   ``tests/fixtures/tools/fake_gitleaks.py``; el binario real solo lo usa la prueba que
   lo pide explícitamente).
 - ``WORKFLOW_COMMANDS`` es la lista canónica de las líneas ``aucove …`` de los
-  workflows de la plantilla (los de H2 y, desde H3, los del editor del artículo, el
+  workflows de la plantilla (los de H2 y, desde H3, las aprobaciones de los dueños, el
   vencimiento y la base rota). ``PENDING_COMMANDS`` son las que llaman a un subcomando que
   todavía no existe (desde 5d, ninguna). ``test_workflow_drift`` exige que sea exactamente
   la del render, y los
@@ -113,11 +113,6 @@ WORKFLOW_COMMANDS: tuple[WorkflowCommand, ...] = (
             ' --report "$RUNNER_TEMP/out/diagnostics.json" --format github || true'
         ),
     ),
-    WorkflowCommand(
-        "editor-review.yml",
-        "evaluate",
-        _cmd('ci editor-review --pr "$PR_NUMBER" --policy "$GITHUB_WORKSPACE/base" --summary "$GITHUB_STEP_SUMMARY"'),
-    ),
     WorkflowCommand("expire-claims.yml", "expire", _cmd('expire-claims --policy . --json > "$RUNNER_TEMP/expire.json"')),
     WorkflowCommand(
         "expire-claims.yml",
@@ -146,6 +141,11 @@ WORKFLOW_COMMANDS: tuple[WorkflowCommand, ...] = (
             ' --pdf-url "$PDF_URL" --run-url "$RUN_URL" --reports "$RUNNER_TEMP/reports"'
             ' --summary "$GITHUB_STEP_SUMMARY"'
         ),
+    ),
+    WorkflowCommand(
+        "owner-review.yml",
+        "evaluate",
+        _cmd('ci owner-review --pr "$PR_NUMBER" --policy "$GITHUB_WORKSPACE/base" --summary "$GITHUB_STEP_SUMMARY"'),
     ),
     WorkflowCommand(
         "seal.yml",

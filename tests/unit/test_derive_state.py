@@ -16,7 +16,7 @@ import builtins
 import os
 import socket
 import sys
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -190,6 +190,9 @@ def transition(case_id: str, frm: str, to: str, before: TaskSnapshot,
 
 
 CLOSE = {"issue": "closed", "state_reason": "not_planned"}      # task cancel <n>
+# La parte de la tarea es de OTHER, y quien la reclama es OWNER (00-marco D-74)
+NOT_THEIRS = make_authz(section_owner={"methods": OTHER, "results": OWNER})
+CORRECTION = replace(NOT_THEIRS, corrections=True)
 RELEASED = {"markers": (claim_marker(), release_marker())}       # release <n>: la ref se archiva
 
 TRANSITIONS = [
@@ -197,6 +200,7 @@ TRANSITIONS = [
     transition("accept-deputy-web", "proposed", "open", proposed(),
                snap(labels={"task"},
                     label_events=[PROPOSED_EV, ("state:proposed", "unlabeled", "deputy")])),
+    transition("claim-correction", "proposed", "claimed", proposed(authz=CORRECTION), proposed(ref=True, authz=CORRECTION)),
     transition("cancel-proposed", "proposed", "cancelled", proposed(), proposed(**CLOSE)),
     transition("claim", "open", "claimed", opened(), claimed()),
     transition("cancel-open", "open", "cancelled", opened(), opened(**CLOSE)),
@@ -237,7 +241,7 @@ TRANSITIONS = [
 
 # Transiciones permitidas de la tabla de 04 §1.2 (merged es terminal).
 REQUIRED_TRANSITIONS = {
-    ("proposed", "open"), ("proposed", "cancelled"),
+    ("proposed", "open"), ("proposed", "claimed"), ("proposed", "cancelled"),
     ("open", "claimed"), ("open", "cancelled"),
     ("claimed", "in_review"), ("claimed", "open"), ("claimed", "expired"), ("claimed", "cancelled"),
     ("in_review", "changes_requested"), ("in_review", "merged"), ("in_review", "open"),
@@ -535,6 +539,77 @@ def test_active_states() -> None:
 def test_accepted_helpers() -> None:
     assert accepted(opened()) and accepted_by(opened()) == LEAD
     assert not accepted(proposed()) and accepted_by(proposed()) is None
+
+
+# --- Corregir la parte de otra persona (00-marco D-74) ----------------------------------------
+
+
+@pytest.mark.parametrize(("sections", "authz", "anomalies"), [
+    (("methods",), CORRECTION, ()),
+    (("methods", "results"), CORRECTION, ("ref_on_proposed",)),  # con una parte propia, espera la aceptación
+    (("methods",), NOT_THEIRS, ("ref_on_proposed",)),  # el proyecto no admite correcciones
+])
+def test_an_unaccepted_claim(sections: tuple[str, ...], authz: Any, anomalies: tuple[str, ...]) -> None:
+    s = proposed(sections=sections, claim=False, markers=[claim_marker(sections=sections)], ref=True, authz=authz)
+    assert (derive_state(s).state, derive_state(s).anomalies) == ("claimed", anomalies)
+    unlabeled = snap(ref=True, sections=sections, claim=False, markers=[claim_marker(sections=sections)], authz=authz)
+    expected = tuple(a.replace("ref_on_proposed", "missing_acceptance") for a in anomalies)
+    assert derive_state(unlabeled).anomalies == expected
+
+
+@pytest.mark.parametrize(("reviews", "approved", "waiting"), [
+    ([], False, ()),
+    ([review("APPROVED", LEAD)], False, (OTHER,)),
+    ([review("APPROVED", OTHER)], False, ()),  # falta el responsable: a él se le pide como siempre
+    ([review("APPROVED", LEAD), review("APPROVED", OTHER, index=1)], True, ()),
+    ([review("APPROVED", LEAD), review("DISMISSED", OTHER, index=1)], False, (OTHER,)),
+])
+def test_the_approval_of_a_correction(reviews: list[Review], approved: bool, waiting: tuple[str, ...]) -> None:
+    d = derive_state(in_review(reviews=reviews, authz=CORRECTION))
+    assert (d.state, d.approved, d.waiting_on) == ("in_review", approved, waiting)
+    plain = derive_state(in_review(reviews=reviews, authz=NOT_THEIRS))
+    assert plain.waiting_on == () and plain.approved is any(r.author == LEAD for r in reviews)
+
+
+def test_the_owner_of_the_part_asks_for_changes() -> None:
+    late = review("CHANGES_REQUESTED", OTHER, index=3)
+    d = derive_state(in_review(reviews=[review("APPROVED", LEAD), late], authz=CORRECTION))
+    assert (d.state, d.approved, d.waiting_on) == ("changes_requested", False, ())
+
+
+def test_who_voids_the_claim_of_a_correction() -> None:
+    """Su ``release`` anula el reclamo, así que la tarea se puede reclamar otra vez (04 §1.3 y §4.1)."""
+    released = opened(markers=[claim_marker(), release_marker(OTHER)], authz=CORRECTION)
+    assert tasks.live_claims(released) == []
+    assert len(tasks.live_claims(replace(released, authz=NOT_THEIRS))) == 1
+    mine = replace(CORRECTION, section_owner={"methods": OWNER, "results": OTHER})
+    assert len(tasks.live_claims(replace(released, authz=mine))) == 1  # OTHER no es dueño de lo que se corrige
+
+
+@dataclass(frozen=True)
+class _Task:
+    number: int
+    state: str
+    owner: str | None
+    sections: tuple[str, ...]
+
+
+def test_busy_section() -> None:
+    """P6 de 04 §3: una parte, una persona a la vez."""
+    def busy(login: str, *rows: _Task, sections: tuple[str, ...] = ("methods",), authz: Any = CORRECTION) -> Any:
+        return tasks.busy_section(authz, 20, login, sections, rows)
+
+    assert busy(OWNER, _Task(12, "claimed", OTHER, ("methods",))) == tasks.Hold("methods", (12,), OTHER)
+    assert busy(OWNER, _Task(12, "in_review", OTHER, ("methods",)), _Task(9, "claimed", LEAD, ("methods",))) == \
+        tasks.Hold("methods", (9, 12), LEAD)
+    for state in ("expired", "open", "merged", "cancelled", "proposed"):
+        assert busy(OWNER, _Task(12, state, OTHER, ("methods",))) is None
+    assert busy(OWNER, _Task(12, "claimed", OWNER.upper(), ("methods",))) is None  # la misma persona
+    assert busy(OWNER, _Task(20, "claimed", OTHER, ("methods",))) is None  # la propia tarea
+    assert busy(OWNER, _Task(12, "claimed", OTHER, ("results",))) is None
+    unknown = _Task(12, "claimed", None, ("methods",))  # sin dueño identificable (04 §1.6)
+    assert busy(OTHER, unknown) is None and busy(OWNER, unknown) == tasks.Hold("methods", (12,), None)
+    assert busy(OWNER, _Task(12, "claimed", OTHER, ("methods",)), authz=NOT_THEIRS) is None
 
 
 def test_resolve_owner_without_ref_has_no_owner() -> None:

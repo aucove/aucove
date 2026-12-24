@@ -39,14 +39,14 @@ from .board import FLAG_LABELS
 from .ci_comment import build_pdf_url, find_ci_comment
 from .fit import decode_cursor, encode_cursor, fit, snap_of
 from .result import OpError, Result, WarningObj, make_warning, ok
-from .reviews import approval_policy, files_url, review_states
+from .reviews import approval_policy, files_url, part_owners, pr_sections, review_states
 from .save import is_staff
 from .snapshot import (
     CI_ACTORS,
     TASK_LABEL,
     Prefetch,
     TaskEvidence,
-    authz_from_roles,
+    authz_from_base,
     collect_task,
     parse_markers,
     task_branch,
@@ -98,7 +98,7 @@ def _task(forge: ForgeAdapter, pull: PullRequest, reviews: Sequence[Review], ctx
         return None
     snap = ctx.base()
     prefetch = Prefetch(issue=issue, ref=forge.get_ref(task_branch(n)), pulls=(pull,), reviews={pull.number: reviews})
-    return collect_task(forge, n, authz_from_roles(snap.roles, ci_actors=CI_ACTORS), base_branch=snap.project.base_branch,
+    return collect_task(forge, n, authz_from_base(snap, ci_actors=CI_ACTORS), base_branch=snap.project.base_branch,
                         prefetch=prefetch)
 
 
@@ -167,7 +167,7 @@ def run(ctx: OpContext, *, pr: object = None, cursor: object = None, max_chars: 
             classes[f.path] = (info.cls, info.section)
         except (InvalidPath, OutsideRepo):
             classes[f.path] = ("outside", None)
-    touched = sorted({sec for cls, sec in classes.values() if cls == "section" and sec})
+    touched = pr_sections(files, declared)
     touches = touches_latex([f.path for f in files] + [f.previous_path for f in files if f.previous_path])
     role = review_role(me, pull.author, touches, touched, owners, pol)
     if role == "none" and not is_staff(snap, me):
@@ -191,7 +191,8 @@ def run(ctx: OpContext, *, pr: object = None, cursor: object = None, max_chars: 
             violations += [{"path": d.path or f.path, "reason_code": d.code} for d in decisions if not d.allow and d.code]
         rows.append({"path": f.path, "class": cls, "owner": owners.get(sec) if sec else None,
                      "additions": f.additions, "deletions": f.deletions, "allowed_for_task": allowed})
-    approval = evaluate_approvals(pull.author, pull.head_sha, touches, review_states(reviews), pol)
+    approval = evaluate_approvals(pull.author, pull.head_sha, touches, review_states(reviews), pol,
+                                  part_owners(snap, pull.author, touched))
     try:
         profile = forge.capabilities().profile
     except ForgeError:  # sin capacidades se informa el perfil completo
@@ -199,9 +200,8 @@ def run(ctx: OpContext, *, pr: object = None, cursor: object = None, max_chars: 
     build = find_ci_comment(comments, "build")
     web = files_url(pull.url)
     actions: list[dict[str, str]] = []
-    if role == "approver":
+    if role != "none":  # un aprobador (R1 o R2) o el dueño de una parte tocada (R3)
         actions.append({"action": "approve", "web_url": web, "cli": f"{_meta.NAME} review approve {n}"})
-    if role in ("approver", "owner"):
         actions.append({"action": "request_changes", "web_url": web, "cli": f"{_meta.NAME} review request-changes {n}"})
     labels = set(pull.labels) | (set(ev.issue.labels) if ev is not None else set())
     ci = _ci(checks)

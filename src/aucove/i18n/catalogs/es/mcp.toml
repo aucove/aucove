@@ -28,15 +28,15 @@ description = "Dice si puedes crear, modificar o borrar cada ruta en la tarea ac
 
 [mcp.tool.propose_task]
 title = "Proponer una tarea"
-description = "Propone una tarea nueva: crea su Issue con las partes que toca, el resumen (body, sin encabezados del formulario), el criterio de terminado (done, una condición por elemento) y, si se indican, los IDs de plan.md. Queda propuesta hasta que el responsable la acepte. Úsala cuando el trabajo pedido no tenga tarea o para separar la parte de otra persona (opción split de claim_task)."
+description = "Propone una tarea nueva: crea su Issue con las partes que toca, el resumen (body, sin encabezados del formulario), el criterio de terminado (done, una condición por elemento) y, si se indican, los IDs de plan.md. Queda propuesta hasta que el responsable la acepte. Úsala cuando el trabajo pedido no tenga tarea o cuando la persona pida corregir la parte de otra: si todas las partes son ajenas, next trae claim y se puede reclamar sin esperar. Con note_in no crea una tarea: deja la propuesta en la tarea de quien ya trabaja ahí (opción note de claim_task)."
 
 [mcp.tool.claim_task]
 title = "Reclamar una tarea"
-description = "Reclama una tarea abierta de tus partes: crea su rama task/<n>, cambia a ella y devuelve el paquete de contexto de la fase claim. Úsala antes de empezar a trabajar en una tarea; después evalúa el traslape y regístralo con record_overlap_assessment."
+description = "Reclama una tarea abierta de tus partes, o una corrección de la parte de otra persona, cuyo PR necesitará la aprobación de foreign_sections: crea su rama task/<n>, cambia a ella y devuelve el paquete de contexto de la fase claim. Si alguien ya trabaja en la parte, falla y options dice qué se puede hacer: preséntaselo a la persona. Úsala antes de empezar a trabajar en una tarea; después evalúa el traslape y regístralo con record_overlap_assessment."
 
 [mcp.tool.release_task]
 title = "Liberar una tarea"
-description = "Libera una tarea que reclamaste: guarda y archiva el trabajo publicado, cierra su PR, borra la rama task/<n> y quita la asignación. Úsala solo si la persona lo pide, por ejemplo para dejar la tarea a otra persona. No está disponible en la web."
+description = "Libera una tarea que reclamaste, o la corrección que otra persona hace de tu parte: guarda y archiva el trabajo publicado, cierra su PR, borra la rama task/<n> y quita la asignación. Úsala solo si la persona lo pide, por ejemplo para dejar la tarea a otra persona. No está disponible en la web."
 
 [mcp.tool.save_work]
 title = "Guardar el trabajo"

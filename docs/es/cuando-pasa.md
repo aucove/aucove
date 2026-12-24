@@ -23,7 +23,7 @@ Dile al agente «cambia a la 24»: guarda lo pendiente y trae la otra. Puedes te
 <details>
 <summary>Te vas unos días</summary>
 
-Una tarea vence a los 14 días sin actividad, con aviso 3 días antes. Vencer no borra nada: si vuelves y guardas, sigue siendo tuya. Si no vuelves, el responsable puede pasársela a otra persona, y tu trabajo queda archivado.
+Una tarea vence a los 14 días sin actividad, con aviso 3 días antes; una corrección de la parte de otra persona, a los 2. Vencer no borra nada: si vuelves y guardas, sigue siendo tuya. Si no vuelves, el responsable puede pasársela a otra persona, y tu trabajo queda archivado.
 
 </details>
 
@@ -44,6 +44,36 @@ Todo funciona igual, salvo soltar una tarea, que se hace desde la terminal o des
 ## Con otras personas
 
 <details>
+<summary>Ves un error en la parte de otra persona</summary>
+
+Pídele a tu agente que lo corrija. Aquí Luis encuentra una errata en la introducción, que es de Ana:
+
+> **Luis:** En la introducción, el signo de la ecuación 3 está al revés. Corrígelo.
+>
+> **Agente:** La introducción es de Ana. Puedo corregirla en una tarea aparte, y ella tendrá que aprobar el cambio. ¿La abro?
+>
+> **Luis:** Sí.
+>
+> *El agente abre la tarea 20 y empieza, sin esperar a que nadie la acepte. A Ana le llega un aviso. Luis entrega como siempre; Ana mira el cambio en GitHub y lo aprueba, y después el responsable lo aprueba y lo integra.*
+
+Nada entra en la parte de Ana sin su aprobación, y la corrección queda a nombre de Luis.
+
+Mientras Luis trabaja ahí, nadie más puede empezar una tarea en esa parte, para que no se haga dos veces lo mismo. Por eso una corrección vence antes que las demás tareas: a los 2 días sin actividad.
+
+Si alguien ya está trabajando en esa parte, tu agente te dice quién y te ofrece dejarle la corrección anotada en su tarea, para que la incluya.
+
+</details>
+
+<details>
+<summary>Alguien corrige tu parte</summary>
+
+GitHub te avisa cuando empieza, y tu agente te lo recuerda al abrir una sesión. No tienes que hacer nada hasta que llegue la entrega. Entonces ábrela en GitHub, mira el cambio en la pestaña «Files changed» y pulsa «Review changes» → «Approve», o «Request changes» con un comentario. Integrarla le toca al responsable.
+
+Mientras tanto no puedes empezar otra tarea en esa parte. Si la necesitas ya, dile a tu agente «libera la tarea 20», con el número de la corrección: la parte queda libre, y lo que esa persona había hecho se archiva.
+
+</details>
+
+<details>
 <summary>Tu trabajo choca con otra tarea</summary>
 
 Al reclamar y al entregar, el agente compara tu trabajo con las tareas activas. Si ve un posible choque, como una misma macro definida de dos formas, lo deja como aviso en la entrega y menciona al responsable. No bloquea nada: el responsable decide, casi siempre con una decisión.
@@ -60,7 +90,7 @@ Pide «actualiza» para traer lo nuevo a tu tarea. Si el cambio está en un arch
 <details>
 <summary>Nadie revisa tu entrega</summary>
 
-Pregúntale al agente cómo va, con `/estado`. Si pasaron 72 horas desde que entregaste, o el plazo que haya puesto el responsable, sale como atrasada. Al doble, te sugiere pedirle la revisión al suplente, que también puede aprobarla. Volver a entregar reinicia el plazo.
+Pregúntale al agente cómo va, con `/estado`. Si pasaron 72 horas desde que entregaste, o el plazo que haya puesto el responsable, sale como atrasada. Al doble, te sugiere pedirle la revisión al suplente, que también puede aprobarla, o al dueño de la parte, si corregiste la de otra persona y solo falta su aprobación. Volver a entregar reinicia el plazo.
 
 </details>
 
@@ -140,6 +170,19 @@ Un árbitro comprueba, sin instalar el proyecto, que un archivo es exactamente e
 </details>
 
 ## Si algo falla
+
+<details>
+<summary><code>aucove doctor</code> dice que falta <code>owner-review.yml</code>, o nadie puede corregir la parte de otra persona</summary>
+
+El proyecto se creó con una versión de aucove que todavía no traía ese archivo. Todo sigue funcionando como antes: cada quien cambia solo sus partes. Para que alguien más pueda corregirlas, con la aprobación de su dueño, el responsable hace esto:
+
+1. Pasa el proyecto a la versión nueva, si no lo ha hecho. En una tarea suya, instala la versión, sube `core` y `core_pin` en `project.yaml`, corre `aucove init --regenerate` y entrega.
+2. Ya integrada, corre otra vez `aucove init --regenerate` en otra tarea: ahora agrega `owner-review.yml` y `owner-review-trigger.yml`. En esa misma entrega cambia `AGENTS.md`, que le dice al agente que nunca edite otra parte: copia las secciones 3, 4 y 5 de [la versión de la plantilla](../../template/l10n/es/AGENTS.md). Hasta que lo hagas, `aucove validate` avisa que esas secciones cambiaron, sin bloquear nada.
+3. Ya integrada, corre `aucove init`, para que GitHub exija la aprobación del dueño.
+
+Son dos entregas porque a la primera la revisa todavía la versión anterior, que no conoce los archivos nuevos.
+
+</details>
 
 <details>
 <summary><code>aucove doctor</code> dice que no hay token, o que GitHub lo rechazó</summary>

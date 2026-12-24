@@ -50,11 +50,11 @@ WORKFLOW_FILES: tuple[str, ...] = ("build.yml", "compile.yml", "validate.yml")
 H3_WORKFLOWS: tuple[str, ...] = ("expire-claims.yml", "main-broken.yml")
 # seal.yml (09-ci §7.4; D-50 c) también es de H2, pero sus pruebas son las del sellado (ci seal).
 SEAL_WORKFLOW = "seal.yml"
-# Los del editor del artículo (09-ci §4.5; D-56) son de H3 y solo van con format: latex; sus pruebas
-# están en test_editor_review_workflow. editor-review.yml instala el núcleo como los demás; el
+# Los de las aprobaciones de los dueños y del editor (09-ci §4.5; D-56 y D-74) son de H3; sus pruebas
+# están en test_owner_review_workflow. owner-review.yml instala el núcleo como los demás; el
 # disparador no tiene nada que revisar aquí.
-EDITOR_WORKFLOW, EDITOR_TRIGGER = "editor-review.yml", "editor-review-trigger.yml"
-SOURCE_FILES: tuple[str, ...] = (*WORKFLOW_FILES, SEAL_WORKFLOW, EDITOR_WORKFLOW, *H3_WORKFLOWS)  # pruebas de la fuente que valen para todos
+OWNER_WORKFLOW, OWNER_TRIGGER = "owner-review.yml", "owner-review-trigger.yml"
+SOURCE_FILES: tuple[str, ...] = (*WORKFLOW_FILES, SEAL_WORKFLOW, OWNER_WORKFLOW, *H3_WORKFLOWS)  # pruebas de la fuente que valen para todos
 
 # Acciones y SHA de 09-ci §3.2-§4.3; tools/verify_action_pins.py los verifica contra GitHub (D-39).
 EXPECTED_PINS: Mapping[str, tuple[str, str]] = {
@@ -78,7 +78,7 @@ EXPECTED_VARS_BY_FILE: Mapping[str, frozenset[str]] = {
     "compile.yml": frozenset({"framework_repo"}),
     "validate.yml": TEMPLATE_VARS,
     "seal.yml": frozenset({"framework_repo"}),
-    "editor-review.yml": frozenset({"framework_repo"}),
+    "owner-review.yml": frozenset({"framework_repo"}),
     "expire-claims.yml": frozenset({"framework_repo"}),
     "main-broken.yml": frozenset({"framework_repo"}),
 }
@@ -383,7 +383,7 @@ def substitute(node: object, values: Mapping[str, str]) -> object:
 def test_workflow_files_present() -> None:
     present = {p.name for p in WORKFLOWS_DIR.iterdir() if p.is_file()}
     assert set(WORKFLOW_FILES) <= present
-    assert present == set(WORKFLOW_FILES) | set(H3_WORKFLOWS) | {SEAL_WORKFLOW, EDITOR_WORKFLOW, EDITOR_TRIGGER}, (
+    assert present == set(WORKFLOW_FILES) | set(H3_WORKFLOWS) | {SEAL_WORKFLOW, OWNER_WORKFLOW, OWNER_TRIGGER}, (
         sorted(present))
 
 
@@ -444,13 +444,13 @@ def test_no_workflow_level_filters(name: str) -> None:
 
 
 def test_pull_request_target_only_in_validate_and_no_workflow_run() -> None:
-    """SB06: ``workflow_run`` solo en ``editor-review.yml`` (desde H3, 09-ci REQ-CI-60)."""
+    """SB06: en la plantilla, ``workflow_run`` solo en ``owner-review.yml`` (desde H3, 09-ci REQ-CI-60)."""
     for path in sorted(WORKFLOWS_DIR.glob("*.y*ml")):
         events = set(triggers(yaml.safe_load(path.read_text("utf-8"))))
         if "workflow_run" in events:
-            assert path.name == EDITOR_WORKFLOW, path.name
-        if "pull_request_target" in events:  # 09-ci §2: validate.yml, el sellado de la entrega y el editor
-            assert path.name in ("validate.yml", SEAL_WORKFLOW, EDITOR_WORKFLOW), path.name
+            assert path.name == OWNER_WORKFLOW, path.name
+        if "pull_request_target" in events:  # 09-ci §2: validate.yml, el sellado de la entrega y las aprobaciones
+            assert path.name in ("validate.yml", SEAL_WORKFLOW, OWNER_WORKFLOW), path.name
 
 
 def test_concurrency() -> None:
@@ -1109,7 +1109,7 @@ def test_template_vars_file_defines_workflow_variables() -> None:
 # pasos de instalación son solo un nombre (lo compara test_seal_workflow, paso a paso).
 SPEC_SECTIONS: Mapping[str, str] = {
     "compile.yml": "### 3.2", "build.yml": "### 3.3", "validate.yml": "### 4.3",
-    EDITOR_WORKFLOW: "### 4.5", EDITOR_TRIGGER: "### 4.5", "expire-claims.yml": "## 6.", "main-broken.yml": "### 7.1",
+    OWNER_WORKFLOW: "### 4.5", OWNER_TRIGGER: "### 4.5", "expire-claims.yml": "## 6.", "main-broken.yml": "### 7.1",
 }
 
 
@@ -1121,7 +1121,7 @@ SPEC_MARKERS: Mapping[str, str] = {
 }
 
 
-@pytest.mark.parametrize("name", (*WORKFLOW_FILES, EDITOR_WORKFLOW, EDITOR_TRIGGER, *H3_WORKFLOWS))
+@pytest.mark.parametrize("name", (*WORKFLOW_FILES, OWNER_WORKFLOW, OWNER_TRIGGER, *H3_WORKFLOWS))
 def test_source_is_the_spec_block_line_by_line(name: str) -> None:
     """La fuente es el bloque de 09-ci también en los comentarios, salvo los marcadores de variables.
 
@@ -1133,7 +1133,7 @@ def test_source_is_the_spec_block_line_by_line(name: str) -> None:
         pytest.skip(f"sin {_meta.ENV_PREFIX}SPEC_DIR")
     lines = (Path(spec_dir) / "09-ci.md").read_text(encoding="utf-8").split("\n")
     start = next(i for i, line in enumerate(lines) if line.startswith(SPEC_SECTIONS[name]))
-    # El bloque de la sección cuyo name: es el del archivo (§4.5 trae los dos del editor).
+    # El bloque de la sección cuyo name: es el del archivo (§4.5 trae los dos de las aprobaciones).
     wanted = f"name: {name.removesuffix('.yml')}"
     begin = next(i for i in range(start, len(lines)) if lines[i].strip() == "```yaml"
                  and next(x for x in lines[i + 1:] if x.startswith("name:")) == wanted)

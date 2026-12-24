@@ -67,6 +67,7 @@ DEFAULTS: Mapping[str, Mapping[str, Any]] = MappingProxyType(
                 "max_active_claims": 3,
                 "claim_expiry_days": 14,
                 "expiry_warning_days": 3,
+                "correction_expiry_days": 2,
                 "handoff_hold_days": 7,
                 "exclusive_sections": False,
             }

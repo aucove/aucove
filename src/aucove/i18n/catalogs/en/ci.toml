@@ -17,6 +17,7 @@ comment = "Posts or updates the single CI comment on the PR and writes the job s
 base-report = "Report after integration into the base."
 seal = "Seals the head of a task PR or a push to the base and leaves the evidence record."
 editor-review = "Decides whether the PR has the approval of the article editor and publishes the check on its head."
+owner-review = "Decides whether the PR has the approval of the owner of each part of someone else it touches, and that of the article editor with LaTeX, and publishes the checks on its head."
 audit = "Audits how each commit of a push to the base got in and marks with `flag:bypass` what does not meet the matrix."
 
 [ci.plan]
@@ -274,18 +275,39 @@ env_invalid = "These Actions variables are missing or invalid: {names}."
 no_branch = "The base branch is unknown: sealing from the empty tree."
 internal = "Internal error while sealing ({type})."
 
-# ci editor-review (09-ci §4.5; 00-marco D-56): the text of the check run and of the job summary.
-[ci.editor_review]
+# The checks published through the API on the PR head (09-ci §4.5): the text of the check run and of
+# the job summary. What `ci owner-review` and `ci editor-review` share.
+[ci.check]
 arg_pr = "Number of the PR to evaluate."
 arg_policy = "Checkout of the default branch with the policy (`project.yaml` and `roles.yaml`)."
 arg_summary = "Job summary file (`GITHUB_STEP_SUMMARY`)."
 headline = "**{check}** on head `{sha}`: {verdict}"
 not_open = "PR #{pr} is not open: it is not evaluated."
+other_base = "PR #{pr} targets `{base}` and not `{expected}`: it is not evaluated."
 pr_unavailable = "Could not read PR #{pr} (`{code}`): the check was not published."
 publish_failed = "Could not publish the check `{check}` (`{code}`)."
 summary_failed = "Could not write the job summary: {path}"
 done = "{check} on `{sha}`: `{conclusion}` (`{reason}`)."
 
+[ci.check.reason]
+policy_unavailable = "could not read the policy of the base (`{code}`); the check fails closed."
+forge_error = "the forge answered with an error (`{code}`); the check fails closed."
+internal = "internal error (`{code}`); the check fails closed."
+
+# ci owner-review: the owner of each part of someone else the PR touches (00-marco D-74).
+[ci.owner_review.reason]
+individual = "individual project (`mode: individual`), no approvals."
+no_foreign = "the PR does not touch other people's parts."
+too_many_files = "the PR has {limit} files or more, the limit of the GitHub API, and there is no way to know which parts it touches."
+approved = "head approved by {owners}. Parts it corrects: {parts}."
+changes_requested = "changes requested by {owners}. Parts it corrects: {parts}."
+missing = "the approval of {owners} on this head is missing. Parts it corrects: {parts}."
+
+[ci.owner_review.hint]
+missing = "It is approved on the PR page or with `{cli}`. A new push needs a new approval."
+changes_requested = "Address the changes and ask {owners} for another review."
+
+# ci editor-review: the article editor (00-marco D-56).
 [ci.editor_review.reason]
 individual = "individual project (`mode: individual`), no approvals."
 format_none = "no manuscript (`format: none`), there is no article editor."
@@ -295,9 +317,6 @@ no_latex = "the PR does not touch the LaTeX."
 approved = "@{editor}, the article editor, approved this head."
 changes_requested = "@{editor}, the article editor, requested changes."
 missing = "the approval of @{editor}, the article editor, on this head is missing."
-policy_unavailable = "could not read the policy of the base (`{code}`); the check fails closed."
-forge_error = "the forge answered with an error (`{code}`); the check fails closed."
-internal = "internal error (`{code}`); the check fails closed."
 
 [ci.editor_review.hint]
 missing = "The editor approves on the PR page or with `{cli}`. A new push needs a new approval."

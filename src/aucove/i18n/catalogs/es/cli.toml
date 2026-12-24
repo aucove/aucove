@@ -108,6 +108,7 @@ body_file = "Archivo con el resumen de la tarea."
 done = "Una condición del criterio de terminado, en una línea; se puede repetir (de 1 a 20)."
 plan_refs = "ID de `plan.md` al que se refiere la tarea; se puede repetir."
 idempotency_key = "Clave propia para no duplicar la propuesta (16 a 64 hexadecimales)."
+note_in = "Número de una tarea activa: deja ahí la propuesta como comentario, en lugar de crear una tarea nueva."
 
 [cli.op.task.accept]
 summary = "Solo humana: acepta una tarea propuesta (quita `state:proposed`). Pide teclear `accept <n>`."
@@ -123,7 +124,7 @@ task = "Número del Issue de la tarea."
 reason = "Motivo de la cancelación, que se publica en el PR (máx. 500 caracteres)."
 
 [cli.op.claim]
-summary = "Reclama una tarea abierta: crea su rama `task/<n>` y cambia a ella."
+summary = "Reclama una tarea abierta, o la corrección de una parte de otra persona: crea su rama `task/<n>` y cambia a ella."
 
 [cli.op.claim.param]
 task = "Número del Issue de la tarea."

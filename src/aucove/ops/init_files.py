@@ -4,7 +4,8 @@
 
 ``plan_files`` calcula, sin escribir nada, qué archivos crea, cambia o borra ``init`` para
 dejar el proyecto en el idioma, el formato y el modo elegidos. ``plan_generated`` es la parte
-de ``init --regenerate`` (REQ-ARCH-87): solo los archivos ``generated``.
+de ``init --regenerate`` (REQ-ARCH-87): los archivos ``generated`` y los workflows de la plantilla
+que falten.
 
 Archivos de la plantilla
     Un archivo sigue siendo el de la plantilla si su contenido normalizado (LF, sin BOM) es
@@ -101,6 +102,7 @@ from ..domain.licenses import (
 from ..domain.text import same_login
 from ..i18n import LANGS, Lang, Translator
 from ..render.mcp import MCP_JSON_PATH, mcp_json
+from ..render.project import published_variables
 from ..render.template import (
     FORMATS,
     RenderError,
@@ -657,10 +659,12 @@ class _Planner:
         if not self.tree.exists(MCP_JSON_PATH):
             self.tree.put(MCP_JSON_PATH, mcp_json())
 
-    def restore_missing(self) -> None:
+    def restore_missing(self, *, workflows: bool) -> None:
         """Crea los archivos del render elegido que faltan (salvo las partes, que van aparte)."""
         for rel in self.target:
             if rel in (PROJECT, ROLES) or self.tpl.part_of(rel) is not None or self.tree.exists(rel):
+                continue
+            if rel.startswith(WORKFLOWS_DIR) and not workflows:
                 continue
             data = self.render(rel)
             if data is not None:
@@ -824,7 +828,7 @@ class _Planner:
         comments = {key: self.t(f"init.reuse.{key}", name=_meta.NAME)
                     for key in ("head", "text", "code", "template", "data", "generated")}
         toml = reuse_toml(lic, year=self.choices.year, template_code=template_code, comments=comments)
-        self.managed(REUSE, _encode(toml), self.is_reuse)
+        self.managed(REUSE, _encode(toml), _is_reuse)
 
     def license_text(self, license_id: str) -> bytes | None:
         """El texto de ``license_id``: el del paquete, el generado o el que dio la persona."""
@@ -863,10 +867,6 @@ class _Planner:
         lines = set(text.split("\n"))
         return any(_translator(lang)("init.license.file.generated", name=_meta.NAME) in lines for lang in LANGS)
 
-    def is_reuse(self, text: str) -> bool:
-        first = text.split("\n", 1)[0]
-        return any(first == "# " + _translator(lang)("init.reuse.head", name=_meta.NAME) for lang in LANGS)
-
     def license_summary(self, lic: LicenseSet, present: Collection[str], title: str) -> bytes:
         """``LICENSE``: el resumen en texto plano de las tres licencias y sus rutas (REQ-TRACE-61)."""
         t = self.t
@@ -880,21 +880,28 @@ class _Planner:
         lines += ["", t("init.license.file.holder", holder=lic.holder), t("init.license.file.template", name=_meta.NAME)]
         return _encode("\n".join(lines))
 
-    def workflow_branches(self, base: str) -> None:
-        """``branches: [<rama>]`` de los workflows marcados (09-ci §7): ``forge.base_branch``."""
-        for rel in self.tree.under(WORKFLOWS_DIR):
-            text = _text(self.tree.get(rel))
-            if text is None:
-                continue
-            lines = text.split("\n")
-            changed = False
-            for i, line in enumerate(lines):
-                found = _BRANCHES.fullmatch(line)
-                if found is not None and found.group("branch") != base:
-                    lines[i] = f"{found.group('head')}{base}{found.group('tail')}"
-                    changed = True
-            if changed:
-                self.tree.put(rel, _encode("\n".join(lines)))
+
+def _is_reuse(text: str) -> bool:
+    """El ``REUSE.toml`` que generó ``init``, en cualquier idioma: lo dice su primera línea."""
+    first = text.split("\n", 1)[0]
+    return any(first == "# " + _translator(lang)("init.reuse.head", name=_meta.NAME) for lang in LANGS)
+
+
+def _workflow_branches(tree: _Tree, base: str, paths: Collection[str]) -> None:
+    """``branches: [<rama>]`` de los workflows marcados (09-ci §7): ``forge.base_branch``."""
+    for rel in paths:
+        text = _text(tree.get(rel))
+        if text is None:
+            continue
+        lines = text.split("\n")
+        changed = False
+        for i, line in enumerate(lines):
+            found = _BRANCHES.fullmatch(line)
+            if found is not None and found.group("branch") != base:
+                lines[i] = f"{found.group('head')}{base}{found.group('tail')}"
+                changed = True
+        if changed:
+            tree.put(rel, _encode("\n".join(lines)))
 
 
 def _filled(template: str, text: str) -> bool:
@@ -981,8 +988,11 @@ def plan_files(
     *,
     t: Translator,
     template: Path | None = None,
+    workflows: bool = True,
 ) -> FilePlan:
     """Lo que ``init`` escribe y borra en el árbol de trabajo; no escribe nada.
+
+    Con ``workflows=False`` no crea los workflows que falten: la base corre otra versión del núcleo.
 
     ``read(ruta)`` da los bytes de un archivo regular del árbol o ``None``; ``entries`` son
     sus rutas (las de git: índice y sin rastrear). ``t`` es el traductor del idioma elegido,
@@ -1051,14 +1061,14 @@ def plan_files(
     if choices.format == "none":
         planner.drop_manuscript()
     planner.localize(declared)  # antes de restore_missing: solo lo que ya existía
-    planner.restore_missing()
+    planner.restore_missing(workflows=workflows)
     planner.mcp()
     planner.drop_undeclared(declared)
     planner.part_files(sections)
     if choices.format == "latex":
         planner.outlines(sections)
         planner.main_tex(sections)
-    planner.workflow_branches(final_cfg.base_branch)
+    _workflow_branches(tree, final_cfg.base_branch, tree.under(WORKFLOWS_DIR))
     planner.generated = frozenset(_generated(tree, t).expected or ())
     _stale_skills(tree)
     planner.licenses(final_cfg.title)  # al final: depende de todos los archivos del árbol (D-64)
@@ -1066,14 +1076,55 @@ def plan_files(
     return FilePlan(tree.changes(), kept, completed, final_cfg, roles)
 
 
-def plan_generated(read: Reader, entries: Collection[str], *, t: Translator) -> tuple[Change, ...]:
-    """``init --regenerate`` (REQ-ARCH-87): solo los archivos ``generated``, desde el árbol de trabajo.
+def _missing_workflows(tree: _Tree) -> None:
+    """Crea los workflows de la plantilla que faltan en el árbol, sin tocar los que ya están.
+
+    Los pide un proyecto de una versión anterior: por ejemplo, ``owner-review.yml``, con el que se
+    puede corregir la parte de otra persona (00-marco D-74).
+    """
+    cfg, _findings = parse_project(tree.original(PROJECT) or b"", file=PROJECT)
+    if cfg is None:
+        return  # _generated ya falló con E_CONFIG_INVALID
+    target = _Template(data_path("template")).sources[(cfg.language, cfg.format)]  # type: ignore[index]
+    values = published_variables(_meta.__version__)
+    missing = [rel for rel in target if rel.startswith(WORKFLOWS_DIR) and not tree.exists(rel)]
+    for rel in missing:
+        tree.put(rel, render_file(target[rel].read(), values, target[rel].origin))
+    _workflow_branches(tree, cfg.base_branch, missing)
+    _credit_template(tree, missing)
+
+
+def _credit_template(tree: _Tree, paths: Collection[str]) -> None:
+    """Agrega ``paths`` a la tabla del ``REUSE.toml`` que generó ``init`` con el código que viene de la
+    plantilla, como lo haría ``init``: si no, su próxima ejecución dejaría otro archivo por entregar."""
+    text = _text(tree.get(REUSE))
+    if not paths or text is None or not _is_reuse(text):
+        return
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not line.startswith("path = [") or f'"{WORKFLOWS_DIR}validate.yml"' not in line:
+            continue
+        try:
+            listed = json.loads(line.removeprefix("path = "))  # una lista de cadenas TOML básicas es JSON
+        except ValueError:
+            return
+        lines[i] = "path = " + json.dumps(sorted({*listed, *paths}), ensure_ascii=False)
+        tree.put(REUSE, _encode("\n".join(lines)))
+        return
+
+
+def plan_generated(read: Reader, entries: Collection[str], *, t: Translator,
+                   workflows: bool = False) -> tuple[Change, ...]:
+    """``init --regenerate`` (REQ-ARCH-87): los archivos ``generated``, desde el árbol de trabajo.
 
     CODEOWNERS y task.yml salen de ``roles.yaml`` y ``language`` de ``project.yaml`` del árbol,
-    como en ``sync-roles``; los skills generados que el render ya no produce se borran.
-    ``E_CONFIG_INVALID`` si alguna de las dos entradas falta o no es válida.
+    como en ``sync-roles``; los skills generados que el render ya no produce se borran. Con
+    ``workflows``, además, los de la plantilla que falten. ``E_CONFIG_INVALID`` si ``roles.yaml`` o
+    ``project.yaml`` falta o no es válido.
     """
     tree = _Tree(read, entries)
     _generated(tree, t)
     _stale_skills(tree)
+    if workflows:
+        _missing_workflows(tree)
     return tree.changes()
