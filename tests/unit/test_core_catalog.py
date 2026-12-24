@@ -33,6 +33,9 @@ CODE_SPAN = re.compile(r"`([^`]*)`")
 # Letras y signos que delatan un texto sin traducir en en/core.toml.
 SPANISH_ONLY = frozenset("áéíóúüñÁÉÍÓÚÜÑ¿¡…")
 
+# Textos con marcadores (WARNING_PARAMS); los demás no llevan ninguno.
+PLACEHOLDERS: Mapping[str, frozenset[str]] = {"warning.W_STATE_PR_BASE": frozenset({"pr"})}
+
 # Sugerencias de 05 §12.1 que el catálogo es reescribe a propósito. La prueba
 # exige que sigan distintas, para que la lista no quede obsoleta.
 HINT_REWORDED: Mapping[str, str] = {
@@ -217,12 +220,16 @@ def test_reserved_warning_present(schema_codes: tuple[list[str], list[str]]) -> 
 
 
 @pytest.mark.parametrize("lang", LANGS)
-def test_no_placeholders(lang: str) -> None:
-    # Params vacíos en H2; tampoco llaves literales, que str.format rompería.
+def test_only_the_declared_placeholders(lang: str) -> None:
+    # Tampoco llaves literales, que str.format rompería.
     for key, text in _texts(lang).items():
-        assert "{" not in text and "}" not in text, f"{lang}:{key}"
+        declared = PLACEHOLDERS.get(key, frozenset())
         fields = [f for _, f, _, _ in string.Formatter().parse(text) if f is not None]
-        assert fields == [], f"{lang}:{key}: marcadores {fields}"
+        assert set(fields) == declared, f"{lang}:{key}: marcadores {fields}"
+        rest = text
+        for name in declared:
+            rest = rest.replace(f"{{{name}}}", "")
+        assert "{" not in rest and "}" not in rest, f"{lang}:{key}"
 
 
 @pytest.mark.parametrize("lang", LANGS)

@@ -196,6 +196,55 @@ def test_a_draft_pr_is_not_turned_into_ready(world: World) -> None:
     assert result.data["failed_step"] == "find_or_create_pr"  # type: ignore[index]
 
 
+def _to_close(result) -> list[int]:  # type: ignore[no-untyped-def]
+    """Los PR que ``W_STATE_PR_BASE`` pide cerrar; el texto los nombra."""
+    found = [w for w in result.warnings if w.code == "W_STATE_PR_BASE"]
+    assert all(f"#{w.details['pr']}," in w.message and w.details["task"] == 11 for w in found)
+    return [w.details["pr"] for w in found]
+
+
+def _by_hand(world: World, number: int, **fields: Any) -> None:
+    """Otro PR de la rama de la tarea, abierto a mano hacia ``copia``."""
+    if world.forge.get_ref("copia") is None:
+        world.forge.seed_branch("copia", world.forge.get_ref("main").sha)  # type: ignore[union-attr]
+    head = world.forge.get_ref("task/11").sha  # type: ignore[union-attr]
+    world.forge.seed_pull_request(head_branch="task/11", head_sha=head, base_branch="copia", author=LEAD,
+                                  number=number, title="Abierto a mano", body="Para verlo juntos.", **fields)
+
+
+@pytest.mark.parametrize("draft", [False, True])
+def test_a_pr_to_another_branch_is_not_the_one_of_the_task(world: World, draft: bool) -> None:
+    # 04 §7 paso 7: el PR de la tarea va hacia la base. Antes, submit actualizaba el que estuviera abierto y
+    # respondía in_review, aunque para status la tarea seguía en claimed (o fallaba, si era un borrador).
+    _by_hand(world, 40, draft=draft)
+    plan = _submit(world, dry_run=True)
+    assert "forge_create" in [e["kind"] for e in plan.data["plan"]] and _to_close(plan) == [40]  # type: ignore[index]
+    result = _submit(world)
+    assert result.ok, result.error
+    assert result.data["pr"]["created"] is True and _to_close(result) == [40]  # type: ignore[index]
+    made = world.forge.get_pull_request(result.data["pr"]["number"])  # type: ignore[index]
+    assert made is not None and (made.head_branch, made.base_branch, made.draft) == ("task/11", "main", False)
+    other = world.forge.get_pull_request(40)
+    assert other is not None and (other.state, other.title, other.body) == ("open", "Abierto a mano", "Para verlo juntos.")
+    status = world.run("status", login=LEAD)
+    (task,) = [x for x in status.data["tasks"] if x["number"] == 11]  # type: ignore[index]
+    assert (task["state"], task["pr"]["number"]) == (result.data["state"], made.number)  # type: ignore[index]
+
+
+def test_a_newer_pr_to_another_branch_does_not_replace_the_one_of_the_task(world: World) -> None:
+    first = _submit(world)
+    assert first.ok and _to_close(first) == []
+    number = first.data["pr"]["number"]  # type: ignore[index]
+    world.forge.clock.advance(60)
+    _by_hand(world, 40)
+    again = _submit(world)
+    assert again.ok and (again.data["pr"]["number"], again.data["pr"]["created"]) == (number, False)  # type: ignore[index]
+    assert _to_close(again) == [40]
+    world.forge.as_user(LEAD).update_pull_request(40, state="closed")  # en la web, como pide el aviso
+    closed = _submit(world)
+    assert closed.ok and closed.data["pr"]["number"] == number and _to_close(closed) == []  # type: ignore[index]
+
+
 def test_offline_commits_locally_and_stops(world: World) -> None:
     result = _submit(world, env={P + "OFFLINE": "1"})
     assert result.error.code == "E_NET_OFFLINE"  # type: ignore[union-attr]

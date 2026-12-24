@@ -1096,6 +1096,19 @@ def test_find_pull_request_ignores_forks() -> None:
     assert make(Api().on("GET", "pulls", [pull_json(3, fork=True)])).find_pull_request("task/1") is None
 
 
+def test_find_pull_request_can_ask_for_the_base() -> None:
+    # La misma cabeza puede tener un PR abierto hacia cada base; sin base, vale el más reciente.
+    to_copy = pull_json(6, base={"ref": "copia", "sha": SHA_B})
+    api = Api().on("GET", "pulls", [to_copy, pull_json(4)])
+    pr = make(api).find_pull_request("task/1", state="open", base="main")
+    assert pr is not None and pr.number == 4
+    assert api.requests[0].url.params["base"] == "main"
+    assert make(Api().on("GET", "pulls", [to_copy])).find_pull_request("task/1", base="main") is None
+    api = Api().on("GET", "pulls", [to_copy, pull_json(4)])
+    pr = make(api).find_pull_request("task/1")
+    assert pr is not None and pr.number == 6 and "base" not in api.requests[0].url.params
+
+
 def test_list_pull_requests_keeps_forks_marked() -> None:
     prs = make(Api().on("GET", "pulls", [pull_json(1), pull_json(2, fork=True)])).list_pull_requests(state="all")
     assert [(p.number, p.same_repo) for p in prs] == [(2, False), (1, True)]
@@ -1115,6 +1128,19 @@ def test_create_pull_request_and_422_cases() -> None:
         make(api).create_pull_request(head="task/1", base="main", title="t", body="b")
     api = Api().on("POST", "pulls", Reply(raise_=httpx2.ReadTimeout("lost"))).on("GET", "pulls", [pull_json(6)])
     assert make(api).create_pull_request(head="task/1", base="main", title="t", body="b").number == 6
+
+
+def test_create_pull_request_does_not_take_a_pr_to_another_base() -> None:
+    # REQ-FORGE-36 y §4.7: las sondas buscan el PR que se pidió, no otro abierto de la misma cabeza.
+    to_copy = pull_json(6, base={"ref": "copia", "sha": SHA_B})
+    cmp = {"status": "ahead", "ahead_by": 2, "behind_by": 0, "merge_base_commit": {"sha": SHA_A}, "files": []}
+    api = Api().on("POST", "pulls", 422).on("GET", "pulls", [to_copy]).on("GET", "compare/main...task/1", cmp)
+    with pytest.raises(ForgeValidationError) as info:
+        make(api).create_pull_request(head="task/1", base="main", title="t", body="b")
+    assert not isinstance(info.value, (PullRequestExists, NoCommitsBetween))
+    api = Api().on("POST", "pulls", Reply(raise_=httpx2.ReadTimeout("lost"))).on("GET", "pulls", [to_copy])
+    with pytest.raises(NetworkTimeout):
+        make(api).create_pull_request(head="task/1", base="main", title="t", body="b")
 
 
 def test_update_pull_request_has_no_draft_and_ready_is_reserved() -> None:

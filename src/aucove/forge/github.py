@@ -2211,13 +2211,17 @@ class GitHubAdapter:
             raise self._classify("get_pull_request", e) from e
         return self._pull(self._obj(resp, "get_pull_request"), detail=True)  # trae merged_by
 
-    def find_pull_request(self, head_branch: str, *, state: str = "all") -> PullRequest | None:
-        """PR más reciente con cabeza ``<owner>:<head_branch>``; deja fuera los de forks."""
+    def find_pull_request(
+        self, head_branch: str, *, state: str = "all", base: str | None = None
+    ) -> PullRequest | None:
+        """PR más reciente con cabeza ``<owner>:<head_branch>`` (hacia ``base``, si se da); deja fuera los de forks."""
         if state not in ("open", "closed", "all"):
             raise ForgeValidationError(f"find_pull_request: invalid state {state!r}")
         try:
             items = self._all(
-                "find_pull_request", "pulls", {"head": f"{self.repo.owner}:{head_branch}", "state": state}
+                "find_pull_request",
+                "pulls",
+                {"head": f"{self.repo.owner}:{head_branch}", "state": state, "base": base},
             )
         except _HttpError as e:
             if e.status == 404:
@@ -2230,6 +2234,7 @@ class GitHubAdapter:
             and self._same_repo(d.get("head"))
             and isinstance(d.get("head"), dict)
             and d["head"].get("ref") == head_branch
+            and (base is None or (isinstance(d.get("base"), dict) and d["base"].get("ref") == base))
         ]
         if not rows:
             return None
@@ -2274,7 +2279,7 @@ class GitHubAdapter:
             if e.status != 422:
                 raise self._classify("create_pull_request", e) from e
             try:  # REQ-FORGE-36; si una sonda falla, queda ForgeValidationError
-                existing = self.find_pull_request(head, state="open")
+                existing = self.find_pull_request(head, state="open", base=base)
             except ForgeError:
                 existing = None
             if existing is not None:
@@ -2286,8 +2291,8 @@ class GitHubAdapter:
             if ahead == 0:
                 raise NoCommitsBetween(e.message, http_status=422) from e
             raise self._classify("create_pull_request", e) from e
-        except (NetworkTimeout, ForgeUnavailable):  # §4.7: find_pull_request(head)
-            existing = self.find_pull_request(head, state="open")
+        except (NetworkTimeout, ForgeUnavailable):  # §4.7: find_pull_request(head, base=base)
+            existing = self.find_pull_request(head, state="open", base=base)
             if existing is not None:
                 return existing
             raise

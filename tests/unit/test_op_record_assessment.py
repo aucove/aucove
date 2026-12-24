@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from aucove.ops.snapshot import parse_markers
-from tests.board_world import World
+from tests.board_world import World, at
 from tests.task_world import claimed
 
 OVERLAP = {"target": {"task": 12}, "kind": "scope", "reason": "Las dos reescriben la sección de muestreo."}
@@ -91,6 +91,20 @@ def test_the_submission_phase_needs_the_current_pr_head(world: World) -> None:
     assert done.ok and done.data["target"] == {"kind": "pr", "number": 30}  # type: ignore[index]
     assert done.data["comment"]["created"] is True  # type: ignore[index]
     assert "flag:overlap" in world.forge.get_pull_request(30).labels  # type: ignore[union-attr]
+
+
+def test_the_assessment_goes_to_the_pr_to_the_base(world: World) -> None:
+    # El PR de la tarea es el que va hacia la base (05 §6.1), aunque otro de la misma rama sea más reciente.
+    head = world.forge.get_ref("task/11").sha  # type: ignore[union-attr]
+    world.forge.seed_branch("copia", world.forge.get_ref("main").sha)  # type: ignore[union-attr]
+    world.forge.seed_pull_request(head_branch="task/11", head_sha=head, base_branch="copia", author="carla", number=31)
+    alone = _record(world, phase="submission", head_sha=head)
+    assert alone.error.code == "E_STATE_INVALID_TRANSITION"  # type: ignore[union-attr]
+    world.forge.seed_pull_request(head_branch="task/11", head_sha=head, author="carla", number=30,
+                                  created_at=at(-5))
+    done = _record(world, phase="submission", head_sha=head, direction=None)
+    assert done.ok and done.data["target"] == {"kind": "pr", "number": 30}  # type: ignore[index]
+    assert world.forge.list_comments(31) == []
 
 
 def test_only_the_owner_records(world: World) -> None:

@@ -160,6 +160,7 @@ _WARNING_TABLE: tuple[str, ...] = (
     "W_STATE_ANOMALY",
     "W_STATE_OUT_OF_SCOPE_DROPPED",
     "W_STATE_MAIN_BROKEN",
+    "W_STATE_PR_BASE",
     "W_CLAIM_EXPIRING",
     "W_CLAIM_LIMIT_EXCEEDED",
     "W_CLAIM_SECTION_SHARED",
@@ -177,9 +178,9 @@ _WARNING_TABLE: tuple[str, ...] = (
 WARNINGS: frozenset[str] = frozenset(_WARNING_TABLE)
 WARNING_ORDER: tuple[str, ...] = _WARNING_TABLE
 
-# Marcadores de warning.<CODE>; en H2, ninguno.
+# Marcadores de warning.<CODE>; casi ningún aviso los usa.
 WARNING_PARAMS: Mapping[str, frozenset[str]] = MappingProxyType(
-    {code: frozenset() for code in _WARNING_TABLE}
+    {code: frozenset() for code in _WARNING_TABLE} | {"W_STATE_PR_BASE": frozenset({"pr"})}
 )
 
 # Motivos de denegación de una ruta que devuelve check_path (06 §2.4; $defs/perm_code).

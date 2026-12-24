@@ -360,6 +360,7 @@
         "W_STATE_ANOMALY",
         "W_STATE_OUT_OF_SCOPE_DROPPED",
         "W_STATE_MAIN_BROKEN",
+        "W_STATE_PR_BASE",
         "W_CLAIM_EXPIRING",
         "W_CLAIM_LIMIT_EXCEEDED",
         "W_CLAIM_SECTION_SHARED",

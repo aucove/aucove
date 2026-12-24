@@ -152,7 +152,7 @@ def run(ctx: OpContext, *, task: object = None, phase: object = None, head_sha: 
 
     pr = None
     if phase_s == "submission":
-        pr = forge.find_pull_request(task_branch(n), state="open")
+        pr = forge.find_pull_request(task_branch(n), state="open", base=cfg.base_branch)
         if pr is None:
             raise OpError("E_STATE_INVALID_TRANSITION", details={"task": n, "reason": "no_open_pr"})
         if pr.head_sha != head:

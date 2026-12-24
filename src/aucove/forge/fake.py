@@ -2485,21 +2485,25 @@ class FakeForge:
                 return None
             raise self._classify("get_pull_request", e) from e
 
-    def find_pull_request(self, head_branch: str, *, state: str = "all") -> PullRequest | None:
-        """PR más reciente con cabeza ``<owner>:<head_branch>`` (GET pulls?head=…&state=…).
+    def find_pull_request(
+        self, head_branch: str, *, state: str = "all", base: str | None = None
+    ) -> PullRequest | None:
+        """PR más reciente con cabeza ``<owner>:<head_branch>`` (GET pulls?head=…&state=…&base=…).
 
         El filtro ``{owner}:{rama}`` deja fuera los PR desde forks (``same_repo=False``)
         aunque su rama se llame igual; ``list_pull_requests`` sí los lista.
         """
         s = self._s
         try:
-            with self._request("find_pull_request", "GET", "L", {"head_branch": head_branch, "state": state}):
+            args = {"head_branch": head_branch, "state": state, "base": base}
+            with self._request("find_pull_request", "GET", "L", args):
                 if state not in ("open", "closed", "all"):
                     raise _HttpError(422, "Validation Failed")
                 recs = [
                     r
                     for r in s.pulls.values()
                     if r.same_repo and r.head_branch == head_branch and (state == "all" or r.state == state)
+                    and (base is None or r.base_branch == base)
                 ]
                 if not recs:
                     return None
@@ -2558,8 +2562,8 @@ class FakeForge:
         self, *, head: str, base: str, title: str, body: str, draft: bool = False
     ) -> PullRequest:
         """``POST pulls`` (08 §4.2), con las reglas de GitHub de REQ-FORGE-59: un PR abierto por
-        cabeza, ninguno sin commits de diferencia y el ``draft`` pedido. Ante el 422 sondea como el
-        adaptador real (REQ-FORGE-36): ``PullRequestExists``, ``NoCommitsBetween`` o
+        cabeza y base, ninguno sin commits de diferencia y el ``draft`` pedido. Ante el 422 sondea
+        como el adaptador real (REQ-FORGE-36): ``PullRequestExists``, ``NoCommitsBetween`` o
         ``ForgeValidationError``."""
         s = self._s
         args = {"head": head, "base": base, "title": title, "draft": bool(draft)}
@@ -2572,7 +2576,8 @@ class FakeForge:
                 base_sha = s.refs.get(f"heads/{base}")
                 if head_sha is None or base_sha is None:
                     raise _HttpError(422, "Validation Failed: head or base is invalid")
-                if any(r.state == "open" and r.same_repo and r.head_branch == head for r in s.pulls.values()):
+                if any(r.state == "open" and r.same_repo and (r.head_branch, r.base_branch) == (head, base)
+                       for r in s.pulls.values()):
                     raise _HttpError(422, f"A pull request already exists for {s.repo.owner}:{head}.")
                 if not s.ahead(base_sha, head_sha):
                     raise _HttpError(422, f"No commits between {base} and {head}")
@@ -2593,7 +2598,7 @@ class FakeForge:
             if e.status != 422:
                 raise self._classify("create_pull_request", e) from e
             try:  # REQ-FORGE-36, con las mismas sondas que GitHubAdapter
-                existing = self.find_pull_request(head, state="open")
+                existing = self.find_pull_request(head, state="open", base=base)
             except ForgeError:
                 existing = None
             if existing is not None:

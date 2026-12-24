@@ -182,15 +182,27 @@ def test_ct_pr_01_draft_is_kept(sandbox: Sandbox) -> None:
 
 
 def test_ct_pr_02_no_commits_and_duplicate_head(sandbox: Sandbox) -> None:
-    """CT-PR-02: sin commits, NoCommitsBetween; dos veces con la misma cabeza, PullRequestExists."""
+    """CT-PR-02: sin commits, NoCommitsBetween; dos veces con la misma cabeza y base, PullRequestExists;
+    hacia otra base se crea otro, y ``base`` dice cuál es cuál."""
     empty = sandbox.branch("pr-02-empty")
     sandbox.forge.create_ref(empty, sandbox.base_sha)
     with pytest.raises(NoCommitsBetween):
         sandbox.forge.create_pull_request(head=empty, base=sandbox.base_branch, title="t", body="")
     branch, _ = _branch_with_commit(sandbox, "pr-02")
-    sandbox.forge.create_pull_request(head=branch, base=sandbox.base_branch, title="t", body="")
-    with pytest.raises(PullRequestExists):
+    first = sandbox.forge.create_pull_request(head=branch, base=sandbox.base_branch, title="t", body="")
+    sandbox.tick()
+    # la rama sin commits sirve de otra base: es la única escritura que esto agrega a la corrida real
+    other = sandbox.forge.create_pull_request(head=branch, base=empty, title="t", body="")
+    assert other.number != first.number and (other.head_sha, other.base_branch) == (first.head_sha, empty)
+    with pytest.raises(PullRequestExists) as info:
         sandbox.forge.create_pull_request(head=branch, base=sandbox.base_branch, title="t", body="")
+    assert info.value.existing.number == first.number  # no el más reciente, que va hacia la otra rama
+    for base, number in ((sandbox.base_branch, first.number), (empty, other.number)):
+        found = sandbox.eventually(
+            lambda base=base: sandbox.forge.find_pull_request(branch, state="open", base=base),  # type: ignore[misc]
+            lambda pr: pr is not None,
+        )
+        assert found is not None and (found.number, found.base_branch) == (number, base)
 
 
 def test_ct_pr_04_author_cannot_approve_own_pull_request(sandbox: Sandbox) -> None:

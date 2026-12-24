@@ -19,8 +19,9 @@ Pasos, en el orden de 05 §9.18:
    retoma desde el push.
 5. ``local_checks``: ``check_path`` en modo ``commit`` sobre el diff de la tarea, las reglas de
    ``validate`` en modo ``tree``, la traza de §2.7 y, con ``format: latex``, ``local-build``.
-6. ``find_or_create_pr`` (canónico): el PR abierto de ``task/<n>`` o uno nuevo, nunca en
-   borrador (``E_STATE_PR_DRAFT`` si hay uno en borrador). Un PR cerrado no se reabre.
+6. ``find_or_create_pr`` (canónico): el PR abierto de ``task/<n>`` hacia la base o uno nuevo,
+   nunca en borrador (``E_STATE_PR_DRAFT`` si hay uno en borrador). Un PR cerrado no se reabre,
+   y uno abierto hacia otra rama no se toca: ``W_STATE_PR_BASE`` pide cerrarlo.
 7. ``pr_body`` (reflejo): el cuerpo completo desde la plantilla (``ops.prbody``).
 8. ``submission_comment`` (reflejo): el comentario de entrega con el marcador ``submission``;
    una ronda nueva solo si cambió la cabeza (REQ-TASK-52).
@@ -213,6 +214,14 @@ def _open_pull(ev: TaskEvidence | None, base: str):  # type: ignore[no-untyped-d
     return min(found, key=lambda p: p.created_at) if found else None
 
 
+def _other_base_warnings(ev: TaskEvidence | None, base: str, n: int, t: Translator) -> list[WarningObj]:
+    """``W_STATE_PR_BASE`` por cada PR abierto de la rama que no va hacia la base: no es el de la tarea y
+    comparte con él los checks (04 §7 paso 7; 09-ci REQ-CI-64)."""
+    pulls = ev.snapshot.pulls if ev is not None else ()
+    numbers = sorted(p.number for p in pulls if p.state == "open" and p.same_repo and p.base_ref != base)
+    return [make_warning("W_STATE_PR_BASE", t, details={"task": n, "pr": pr}, pr=pr) for pr in numbers]
+
+
 def _previous_rounds(ev: TaskEvidence | None, base: str, me: str) -> tuple[list[dict[str, Any]], int | None]:
     """Rondas del marcador ``submission`` propio del PR abierto (04 §7 paso 9)."""
     pull = _open_pull(ev, base)
@@ -346,6 +355,7 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
     work = pre.work
     n = work.number
     branch = work.branch
+    warnings.extend(_other_base_warnings(pre.ev, base, n, t))
     if steps.dry_run:
         return _dry_run(steps, pre, lang, n, note_obj is not None, warnings)
 
@@ -502,7 +512,7 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
     replaces = replaced[-1] if replaced else None
 
     def find_or_create() -> tuple[PullRequest, bool]:
-        existing = forge.find_pull_request(branch, state="open")
+        existing = forge.find_pull_request(branch, state="open", base=base)
         if existing is not None:
             if existing.draft:
                 raise OpError("E_STATE_PR_DRAFT", details={"pr": existing.number, "url": existing.url})

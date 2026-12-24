@@ -169,7 +169,7 @@ El ejemplo completo de `claim` está en §9.12.
 |---|---|---|
 | Reclamo | ref `refs/heads/task/<n>` y su `claim_sha` (04 §2.2) | `claim`, `release`, `task.cancel` |
 | Archivo del trabajo | `refs/tags/archive/task-<n>-<k>` que apunta a la cabeza (04 §4.1) | `release`, `task.cancel` |
-| PR de la tarea | PR abierto con head `<owner>:task/<n>` | `submit`, `task.cancel`, `record-assessment` |
+| PR de la tarea | PR abierto con head `<owner>:task/<n>` hacia la base (`task.cancel` cierra el que haya) | `submit`, `task.cancel`, `record-assessment` |
 | Asignación y etiquetas | login o nombre (agregar y quitar son idempotentes) | varias |
 | Propuesta de tarea | marcador `op` con `id=task-propose-<k>` en Issues del actor con `task` | `task.propose` |
 | Propuesta de dirección | marcador `op` con `id=direction-propose-<k>` en Issues del actor con `direction` | `direction.propose` |
@@ -666,14 +666,14 @@ Obligatorio: `summary`. Los textos de `note` suman como máximo 4 000 caracteres
   3. `save`: igual que en §9.14 (incluido `E_STATE_BASE_REWRITTEN`).
   4. `update`: igual que en §9.15. Un conflicto detiene la operación. Si hay un Issue `main-broken` abierto, el paso se omite con `W_STATE_MAIN_BROKEN` y `update_result: "skipped"` (04-tareas §7 paso 3).
   5. `local_checks`: `check_path(mode="commit")` sobre `git diff --name-only origin/<base>...HEAD`, las reglas locales de 09-ci en modo `tree`, la agregación de trazabilidad de 11-trazabilidad §2.7 (`E_VALIDATION_AI_USE_UNDECLARED`, `E_VALIDATION_AI_USE_CONFLICT`, `E_VALIDATION_ASSISTED_BY_MISSING`) y, solo con `format: latex`, el check `local-build` según `build.compile_on_submit`. `local-build` corre el comando de 09-ci §3.2 sin docker: `latexmk -norc -cd <motor> <shell> -interaction=nonstopmode -halt-on-error -file-line-error -outdir=build tex/main.tex`, con `shell_escape` y `openout_any=p` en el entorno y un tope de `build.timeout_minutes`. Antes, `latexmk -v` comprueba que latexmk corre: el de MiKTeX sin Perl existe pero no corre, y cuenta como ausente. Con `if_available` y sin un latexmk que corra, `local-build` queda en `skip`, porque el CI compila de todos modos; con `always` en ese caso, o si la compilación falla, `E_VALIDATION_FAILED`. Si algún check falla, `E_VALIDATION_FAILED` y no se crea el PR.
-  6. `find_or_create_pr` (canónico): busca un PR abierto con head `task/<n>`. Si no hay, crea uno **no borrador** hacia la base, con el título del Issue (o `title`). Un PR cerrado anterior no se reabre (04-tareas §7 paso 7). Si hay uno en borrador, falla con `E_STATE_PR_DRAFT` (`retryable:false`): la API REST no permite pasarlo a listo (§1).
+  6. `find_or_create_pr` (canónico): busca el PR abierto de `task/<n>` hacia la base. Si no hay, crea uno **no borrador**, con el título del Issue (o `title`). Un PR abierto de la rama hacia otra base no se toca, y se avisa con `W_STATE_PR_BASE`. Un PR cerrado anterior no se reabre (04-tareas §7 paso 7). Si hay uno en borrador, falla con `E_STATE_PR_DRAFT` (`retryable:false`): la API REST no permite pasarlo a listo (§1).
   7. `pr_body` (reflejo): reescribe el cuerpo completo desde la plantilla localizada (REQ-SCHEMA-80), con `Closes #<n>`, las partes ajenas que corrige y sus dueños, si las hay (00-marco D-74), el bloque `pr-meta` con `trace`, el marcador `metrics` (12-mvp §5.3) y el párrafo de trailers, que lleva `Signed-off-by` (11-trazabilidad §2.8).
   8. `submission_comment` (reflejo): crea o actualiza el comentario de entrega con el marcador `submission` y la ronda (04-tareas §7 paso 9).
   9. `request_reviewers` (reflejo): pide revisión al `lead` si el autor no lo es; si lo es, al `deputy` (sin suplente, `W_PERM_DEPUTY_MISSING`, salvo con `mode: individual`, que no tiene suplente ni bypass: 00-marco D-57); a los dueños de las partes ajenas que toca (R3 de 06-permisos §3.2); y a quienes tengan como última revisión `CHANGES_REQUESTED`. Desde `in_review` no vuelve a pedirla.
   10. `context`: arma el paquete de contexto de fase `submission` (04-tareas §8.2).
 - **Evidencia:** con red, al terminar copia a `.aucove/evidence/` los registros `ci:evidence` de los PR propios que aún no estén copiados (REQ-OPS-66). No sella (04-tareas REQ-TASK-79).
 - **Idempotencia:** repetir la entrega actualiza el mismo PR y nunca crea un segundo. Sin un `head_sha` nuevo no hay ronda nueva ni se pide revisión otra vez (04-tareas REQ-TASK-52).
-- **data:** `data_submit`, con `round`, `state` y `next: ["record-assessment"]`. **Avisos:** `W_STATE_MAIN_BROKEN`, `W_PERM_DEPUTY_MISSING`, `W_FORGE_PROFILE_ADVISORY`, `W_VALIDATION_MODEL_MISMATCH`, `W_VALIDATION_NONE_WITH_AGENT`. **Sin red:** completa los pasos 1 a 3 (commit local) y falla con `E_NET_OFFLINE` y `failure_data`. Repetir la operación retoma desde el push.
+- **data:** `data_submit`, con `round`, `state` y `next: ["record-assessment"]`. **Avisos:** `W_STATE_MAIN_BROKEN`, `W_STATE_PR_BASE`, `W_PERM_DEPUTY_MISSING`, `W_FORGE_PROFILE_ADVISORY`, `W_VALIDATION_MODEL_MISMATCH`, `W_VALIDATION_NONE_WITH_AGENT`. **Sin red:** completa los pasos 1 a 3 (commit local) y falla con `E_NET_OFFLINE` y `failure_data`. Repetir la operación retoma desde el push.
 - **Errores:** `E_STATE_NOT_ON_TASK_BRANCH`, `E_STATE_INVALID_TRANSITION`, `E_CLAIM_NOT_HELD`, `E_CLAIM_SECTION_BUSY`, `E_VALIDATION_INPUT`, `E_VALIDATION_NOTE_MISSING`, `E_VALIDATION_FAILED`, `E_VALIDATION_AI_USE_UNDECLARED`, `E_VALIDATION_AI_USE_CONFLICT`, `E_VALIDATION_SIGNOFF_MISSING`, `E_VALIDATION_ASSISTED_BY_MISSING`, `E_PERM_PATH_DENIED`, `E_STATE_MERGE_CONFLICT`, `E_STATE_BASE_REWRITTEN`, `E_STATE_PR_DRAFT`, `E_AUTH_*`, `E_FORGE_*`, `E_NET_*`.
 
 ### 9.19 `aucove expire-claims`
@@ -967,6 +967,7 @@ En Claude Code, las herramientas se llaman `mcp__aucove__<tool>` y las reglas se
 | `W_STATE_ANOMALY` | `derive_state` informó anomalías (`details = {task, anomalies[]}`, valores de 04-tareas §13; REQ-TASK-14) | ops sobre una tarea, `status` |
 | `W_STATE_OUT_OF_SCOPE_DROPPED` | Una resolución `auto_base` descartó cambios fuera del alcance; el diff propio quedó guardado en `.aucove/` (04-tareas §6.2) | `update`, `save`, `submit` |
 | `W_STATE_MAIN_BROKEN` | Hay un Issue `main-broken` abierto (04-tareas §10.3) | `update`, `submit` |
+| `W_STATE_PR_BASE` | La rama tiene abierto otro PR (`details.pr`) que no va hacia la base: hay que cerrarlo en la web, porque comparte los checks con el de la entrega y en él falla `aucove/validate` (09-ci REQ-CI-64) | `submit` |
 | `W_CLAIM_EXPIRING` | El reclamo vence en menos de 24 h | `context`, `status`, `save` |
 | `W_CLAIM_LIMIT_EXCEEDED` | Una carrera propia superó en uno el límite de reclamos (04-tareas REQ-TASK-28) | `claim` |
 | `W_CLAIM_SECTION_SHARED` | Otra tarea activa de la misma persona declara la misma parte (04-tareas REQ-TASK-30) | `claim` |
@@ -1035,6 +1036,7 @@ Los códigos de las reglas de 09-ci, 03-esquemas, 10-seguridad y 11-trazabilidad
 | `data_evidence_sign` | definición de `result.schema.json` | §9.27. |
 | `E_CONFIG_TOOL_MISSING`, `E_CONFIG_EVIDENCE_KEY` | códigos de error | §9.27, §12.1. |
 | `E_AUTH_EMAIL_UNVERIFIED`, `W_AUTH_EMAIL_UNVERIFIED` | código de error y de aviso | La cuenta no tiene un correo verificado (REQ-OPS-25, §12). |
+| `W_STATE_PR_BASE` | código de aviso | La rama tiene abierto otro PR que no va hacia la base (§9.18, §12.2). |
 | REQ-OPS-70 | requisito | `evidence sign` no lee la llave privada ni escribe en el proyecto (§9.27). |
 | `E_VALIDATION_EVIDENCE_FAILED` | código de error | Alguna prueba, apertura o actor no verifica (§9.26, §12.1). |
 | `W_CONFIG_TOOL_MISSING`, `W_VALIDATION_EVIDENCE_WEAK` | códigos de aviso | Falta el extra `evidence`; verificación con menos confianza (§9.26, §12.2). |

@@ -229,7 +229,8 @@ class ForgeAdapter(Protocol):
     def update_comment(self, comment_id: int, body: str) -> Comment: ...
     # Pull requests y revisiones
     def get_pull_request(self, number: int) -> PullRequest | None: ...
-    def find_pull_request(self, head_branch: str, *, state: str = "all") -> PullRequest | None: ...
+    def find_pull_request(self, head_branch: str, *, state: str = "all",
+                          base: str | None = None) -> PullRequest | None: ...
     def list_pull_requests(self, *, state: str = "open", base: str | None = None) -> list[PullRequest]: ...
     def list_pull_request_files(self, number: int) -> list[ChangedFile]: ...
     def list_pull_request_commits(self, number: int) -> list[CommitInfo]: ...  # hasta 250
@@ -267,7 +268,7 @@ class ForgeAdapter(Protocol):
 - **REQ-FORGE-10:** `submit_review` DEBE lanzar `ForgeValidationError` si `confirmation` no es un `HumanConfirmation` emitido para `review approve` o `review request-changes` en los últimos 120 s (defensa en profundidad para D-09).
 - **REQ-FORGE-11:** Las escrituras que GitHub puede ignorar en silencio (asignados sin permiso, etiquetas de quien no tiene push) DEBEN verificarse en la respuesta. Si el efecto no aparece, el método DEBE lanzar `ForgeValidationError`.
 - Las operaciones asignan con `set_assignees`, que reemplaza el conjunto completo. `add_assignees` queda solo para `CT-ISS-01` (§10.3).
-- `PullRequest.same_repo` sale de `head.repo.full_name` (`True` si la cabeza es del mismo repositorio). `find_pull_request` (`GET pulls?head={o}:{b}`) excluye los PR desde forks; `list_pull_requests` los devuelve con `same_repo=False`, y `derive_state` los ignora (`fork_pr_ignored`, 04-tareas §1.5). `FakeForge` DEBE poder sembrar los dos casos.
+- `PullRequest.same_repo` sale de `head.repo.full_name` (`True` si la cabeza es del mismo repositorio). GitHub admite un PR abierto por cabeza y base (comprobado en repos públicos el 24/12/2026), así que la misma rama puede tener varios: con `base`, `find_pull_request` busca solo entre los que van hacia esa rama, y sin ella devuelve el más reciente. `find_pull_request` (`GET pulls?head={o}:{b}`) excluye los PR desde forks; `list_pull_requests` los devuelve con `same_repo=False`, y `derive_state` los ignora (`fork_pr_ignored`, 04-tareas §1.5). `FakeForge` DEBE poder sembrar los dos casos.
 - **REQ-FORGE-69:** `successful_runs` DEBE pedir `status=success`, `branch` y `event` exactos (`ci seal` usa `event=push`: un run de `pull_request_target` lleva como `head_sha` la punta de la base) y devolver los runs por fecha de creación descendente.
 - **REQ-FORGE-73 (00-marco D-65):** Las lecturas de configuración de `ForgeAdapter` DEBEN usar solo GET y el token de §5.1. Como en `ForgeAdmin`, `actions_policy`, `workflow_permissions` y `org_settings` devuelven `None` ante un 403 o un 404 (sin Administration o sin ser owner). `repo_settings` devuelve solo las claves que trae `GET /repos/{o}/{r}` (los ajustes de integración piden Contents W) y, si `capabilities` ya leyó ese recurso en el mismo proceso, no repite la petición. `rulesets` omite `bypass_actors` cuando la forja no los muestra (solo a quien puede editar el ruleset) y, sin rulesets en el plan, lanza `ForgeUnsupported`. `collaborator_permission` y `outside_collaborators` lanzan `ForgePermissionError` ante un 403 (la lista de colaboradores exige escritura en el repositorio). `environment` devuelve `None` si el environment no existe (404) y lanza `ForgePermissionError` ante un 403.
 
@@ -286,7 +287,7 @@ Todas las excepciones heredan de `ForgeError(kind: str, message: str, retryable:
 | `RefAlreadyExists` (`.existing: Ref`) | `ref_exists` | no | §4.4 |
 | `RefConflict` (`.current: str \| None`) | `ref_conflict` | no | Actualización que no es avance rápido |
 | `MergeConflict` | `merge_conflict` | no | 409 en `merge_into` |
-| `PullRequestExists` (`.existing`) | `pr_exists` | no | Ya hay un PR abierto para esa cabeza |
+| `PullRequestExists` (`.existing`) | `pr_exists` | no | Ya hay un PR abierto para esa cabeza y esa base |
 | `NoCommitsBetween` | `no_commits` | no | PR sin commits entre base y cabeza |
 | `ForgeValidationError` | `validation` | no | Otros 422 o verificaciones de REQ-FORGE-8..11 |
 | `ForgeUnsupported` | `unsupported` | no | Capacidad ausente (GraphQL bloqueado, plan) |
@@ -507,7 +508,7 @@ Rutas relativas a `/repos/{o}/{r}` salvo que empiecen por `/`. Permisos de token
 | `set_assignees` | `PATCH issues/{n}` `{assignees}`: reemplaza el conjunto | Issues W | 200, si el conjunto devuelto es el pedido según `same_login` (§6.3) | si no lo es → `ForgeValidationError` (REQ-FORGE-11) |
 | `add_assignees` / `remove_assignees` | `POST` / `DELETE issues/{n}/assignees` `{assignees}`; `add_assignees` solo en `CT-ISS-01` | Issues W | 201 / 200 + REQ-FORGE-11 | — |
 | `list_comments` / `create_comment` / `update_comment` | `GET`, `POST issues/{n}/comments`; `PATCH issues/comments/{id}` | Issues R*/W | 200/201 | 404 |
-| `get_pull_request` / `find_pull_request` | `GET pulls/{n}` (de aquí sale `merged_by`: las listas no lo traen) / `GET pulls?head={o}:{b}&state=…` | Pull requests R* | 200 | 404 → `None` |
+| `get_pull_request` / `find_pull_request` | `GET pulls/{n}` (de aquí sale `merged_by`: las listas no lo traen) / `GET pulls?head={o}:{b}&state=…` (y `&base=…`) | Pull requests R* | 200 | 404 → `None` |
 | `list_pull_requests` / `list_pull_request_files` | `GET pulls?state=…&base=…` / `GET pulls/{n}/files` | Pull requests R* | 200 | — |
 | `pulls_for_commit` | `GET commits/{sha}/pulls` (00-marco D-34 h). Da PR resumidos, sin `merged` ni `merged_by`: `merged` sale de `merged_at`, y `merged_by` solo de `get_pull_request` | Pull requests R* | 200 → lista, vacía si el commit no tiene PR | — |
 | `list_pull_request_commits` | `GET pulls/{n}/commits?per_page=100` (GitHub devuelve hasta 250) | Pull requests R | 200 → `CommitInfo` | 404 → `ForgeNotFound` |
@@ -636,11 +637,11 @@ Los tokens fine-grained **no pueden** usar la API de Checks (limitación documen
 | `update_ref`, `commit_files` (paso 5) | sí, si el `sha` es el mismo | `GET` de la ref |
 | `add_labels`, `remove_label`, asignados, `update_*` | sí (conjuntos o reemplazos) | reintentar |
 | `create_issue`, `create_comment` | no | Buscar el marcador `<!-- aucove:op v1 id=<op_id> -->` (gramática: 00-marco §5.14) que el adaptador agrega al final del cuerpo, con `GET issues?creator={login}&since={t0}` o `GET issues/{n}/comments?since={t0}` |
-| `create_pull_request` | no | `find_pull_request(head)` |
+| `create_pull_request` | no | `find_pull_request(head, base=base)` |
 | `submit_review` | no | `list_reviews` y buscar una revisión del visor posterior a t0 |
 
 - **REQ-FORGE-35:** Un POST no idempotente NO DEBE reintentarse sin antes buscar el efecto de la tabla. Si lo encuentra, DEBE devolverlo como éxito.
-- **REQ-FORGE-36:** Ante un 422 en `create_pull_request`, el adaptador DEBE lanzar `PullRequestExists` si `find_pull_request(head, state="open")` encuentra uno, `NoCommitsBetween` si `compare(base, head).ahead_by == 0`, y `ForgeValidationError` en cualquier otro caso (salvo el de REQ-FORGE-75).
+- **REQ-FORGE-36:** Ante un 422 en `create_pull_request`, el adaptador DEBE lanzar `PullRequestExists` si `find_pull_request(head, state="open", base=base)` encuentra uno, `NoCommitsBetween` si `compare(base, head).ahead_by == 0`, y `ForgeValidationError` en cualquier otro caso (salvo el de REQ-FORGE-75).
 
 ## 5. Autenticación
 
@@ -889,7 +890,7 @@ assert fake.calls.count(kind="E") <= 5           # presupuesto de claim (§7.5)
 - `fake.admin(token)` da el `ForgeAdmin` del falso sobre el mismo estado (§2.2): exige administración del repo para escribir y para leer la configuración, y en un repo privado del perfil `advisory` no admite rulesets. `seed_admin(...)` cambia la configuración de partida y `seed_admin_token(token, login)` asocia un token a otra cuenta (o lo invalida con `None`).
 - Las lecturas de configuración del adaptador (00-marco D-65) siguen los permisos de GitHub: los ajustes de integración y los colaboradores externos, con escritura; la política de Actions, el token de los workflows, la organización y los actores de bypass, solo si la cuenta administra y el token lo hereda (`classic_pat` u `oauth`; el fine-grained de uso diario no lleva Administration). `seed_user(token_scope=...)` fija lo que mide `GET /user/repos` (§5.2) y `seed_admin(plan_visible=False)` simula un plan que el visor no ve (§3.2).
 - `create_comment` acepta hasta 65,536 caracteres, como GitHub, y rechaza los cuerpos más largos; los environments y los nombres de sus secretos se siembran con `seed_environment(name, policy, rules, secrets)` y los secretos del repositorio y de la organización con `seed_secrets(scope, names)`, y en un repo privado del perfil `advisory` `put_environment` lanza `ForgeUnsupported` (00-marco D-72); `seed_run(workflow, sha, event, conclusion)` alimenta `successful_runs`; `admin_merge` registra `merged_by`, que, como en GitHub, solo devuelve `get_pull_request` (§4.2).
-- **REQ-FORGE-59:** `FakeForge` DEBE reproducir estas semánticas de GitHub: `create_ref` atómico (bajo un lock) y `RefAlreadyExists` si la ref existe; `update_ref` solo con avance rápido; `PATCH` con `assignees` reemplaza el conjunto y lo descarta en silencio si el actor no tiene push; no se abre un PR sin commits de diferencia; un PR abierto por cabeza; `PATCH` de PR sin `draft`; `Closes #n` cierra el Issue solo al integrar en la rama por defecto; revisiones en orden cronológico; el autor no puede aprobar su propio PR; los tokens fine-grained no leen check runs. Y, medido en T2 real (00-marco D-68): volver a agregar una etiqueta presente registra otro `labeled` (GitHub lo hace a veces; el falso, siempre); borrar con `commit_files` una ruta ausente da 422; en un repo público, abrir un Issue no exige el permiso Issues.
+- **REQ-FORGE-59:** `FakeForge` DEBE reproducir estas semánticas de GitHub: `create_ref` atómico (bajo un lock) y `RefAlreadyExists` si la ref existe; `update_ref` solo con avance rápido; `PATCH` con `assignees` reemplaza el conjunto y lo descarta en silencio si el actor no tiene push; no se abre un PR sin commits de diferencia; un PR abierto por cabeza y base; `PATCH` de PR sin `draft`; `Closes #n` cierra el Issue solo al integrar en la rama por defecto; revisiones en orden cronológico; el autor no puede aprobar su propio PR; los tokens fine-grained no leen check runs. Y, medido en T2 real (00-marco D-68): volver a agregar una etiqueta presente registra otro `labeled` (GitHub lo hace a veces; el falso, siempre); borrar con `commit_files` una ruta ausente da 422; en un repo público, abrir un Issue no exige el permiso Issues.
 - **REQ-FORGE-60:** `FakeForge` DEBE contar las peticiones por método HTTP y por tipo (L, E, C) para verificar los presupuestos de §7.5.
 - **REQ-FORGE-61:** `FakeForge` DEBE admitir fallas inyectables por método y por número de llamada: `timeout_before` (sin efecto), `timeout_after` (con efecto), `http_5xx`, `http_422`, `rate_limit_primary`, `rate_limit_secondary`, `race` (muta el estado justo antes del efecto) y `latency`.
 - **REQ-FORGE-62:** Con `AUCOVE_FORGE_ADAPTER=fake`, la CLI DEBE usar `FakeForge` con el estado JSON de `AUCOVE_FORGE_FAKE_STATE`, para pruebas de punta a punta. En instalaciones de usuario, la variable DEBE ignorarse salvo que exista `AUCOVE_TESTING=1`. Con `AUCOVE_FORGE_ADAPTER=fake`, el núcleo DEBE negarse a `git push` y `git fetch` contra un remoto que no sea `file://` (`E_CONFIG_INVALID`).
@@ -912,7 +913,7 @@ assert fake.calls.count(kind="E") <= 5           # presupuesto de claim (§7.5)
 | `CT-REF-05` | Reservado; solo si `CT-REF-03` falla: carrera de `PATCH` con `force=false` sobre una ref de candado desde un commit conocido (modo `patch` del spike S3). No hace falta: S3 pasó (00-marco D-40) |
 | `CT-PUSH-01` | Reclamo por push con lease (00-marco D-41 y D-42; 04-tareas H-TASK-6), con una sola identidad: 10 hilos crean commits de reclamo distintos y ejecutan a la vez `git push --force-with-lease=refs/heads/<ref>: origin <sha>:refs/heads/<ref>` → exactamente un push aceptado; los demás, rechazados por el cliente (`stale info`) o por el servidor (`remote rejected`), y la ref, releída, apunta al commit del ganador. Como S3-bis (`spikes/race_push.py` y `spikes/ct-push-race.yml`): al menos 100 carreras válidas en GitHub Actions con el `GITHUB_TOKEN`; se descartan y repiten las carreras con errores de red o 5xx. Además, un segundo reclamo de la rama ya creada se rechaza sin moverla. En el CI nocturno, menos carreras |
 | `CT-PR-01` | Solo en `ct-public`: crear un PR con `draft=true` → `draft` es `true`; `update_pull_request` no cambia `draft`. No corre en `ct-private`: en un repo privado de una org Free no hay PR en borrador (solo Team o Enterprise Cloud) |
-| `CT-PR-02` | Crear un PR sin commits → `NoCommitsBetween`; dos veces con la misma cabeza → `PullRequestExists` |
+| `CT-PR-02` | Crear un PR sin commits → `NoCommitsBetween`; dos veces con la misma cabeza y base → `PullRequestExists` con ese PR; con la misma cabeza hacia otra base → se crea, y `find_pull_request` con `base` devuelve el que va hacia cada una |
 | `CT-PR-03` | Reservado, no es condición para publicar (§4.3): `mark_ready_for_review` → `draft=false` (local) o `ForgeUnsupported` (web) |
 | `CT-PR-04` | El autor se aprueba a sí mismo → rechazo (422 observado) → `ForgeValidationError` |
 | `CT-ISS-01` | `add_assignees` dos veces con usuarios distintos, con el cuerpo `{"assignees": [...]}` → la respuesta lista los dos en `assignees[]` (no es un candado). No se usa el campo singular `assignee`, que la versión 2026-03-10 retiró (REQ-FORGE-22) |
