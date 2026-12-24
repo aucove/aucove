@@ -24,6 +24,7 @@ import pytest
 from aucove.config.base import read_policy_dir
 from aucove.domain.findings import Finding
 from aucove.domain.permissions import Decision, Task
+from aucove.forge.base import ChangedFile
 from aucove.forge.fake import Fault
 from aucove.i18n import load_catalog, placeholders, translator
 from aucove.ops.rules import catalog, roles_sync, scope
@@ -34,7 +35,7 @@ from tests.conftest import REPO_ROOT, isolated_git_env
 CASE_PATHS = scenarios.case_paths()
 CASE_IDS = [p.stem for p in CASE_PATHS]
 
-# Casos obligatorios: las 18 filas de 09 §4.2 (con los tres estados de la fila de estados)
+# Casos obligatorios: las 19 filas de 09 §4.2 (con los tres estados de la fila de estados)
 # y la lista de 12 A9.
 REQUIRED_COVERS = frozenset(
     {
@@ -51,6 +52,7 @@ REQUIRED_COVERS = frozenset(
         "ci-4.2:lead-bib",
         "ci-4.2:lead-roles-codeowners",
         "ci-4.2:not-task-branch",
+        "ci-4.2:other-base",
         "ci-4.2:foreign-push",
         "ci-4.2:existing-decision",
         "ci-4.2:no-task",
@@ -203,6 +205,8 @@ def test_case_format_rejects_typos_and_inconsistent_expectations() -> None:
         scenarios.normalize_case({**good, "changes": [{"status": "renamed", "path": "a.tex"}]})
     with pytest.raises(ValueError, match="merge_base"):
         scenarios.normalize_case({**good, "pr": {"author": "carla", "merge_base": True}})
+    with pytest.raises(ValueError, match="base_branch inválido"):
+        scenarios.normalize_case({**good, "pr": {"author": "carla", "base_branch": ""}})
 
 
 # -- clasificación (criterio: 100 %) --------------------------------------------------
@@ -331,6 +335,31 @@ def test_a_file_missing_from_the_head_tree_fails_closed(built: _Built) -> None:
     findings = scope.run(replace(inp, changes=ghost))
     assert [(f.code, f.path) for f in findings] == [("E_INTERNAL_UNEXPECTED", "sections/methods/ghost.tex")]
     assert "ls-tree" in findings[0].message
+
+
+def test_a_second_pr_to_another_base_does_not_pass(built: _Built) -> None:
+    # REQ-CI-64: los checks son de la cabeza. Hacia una rama que ya tiene los cambios, otro PR de la misma
+    # rama no los muestra en su diff y dejaría aucove/validate en verde también en el que va hacia la base.
+    sc = built.fresh(_case("ci-05-plan-md"))
+    assert [f.code for f in _errors(_run(sc))] == ["E_PERM_LEAD_ONLY_PATH"]
+    sc.forge.seed_branch("carla/copia", sc.head_sha)
+    harmless = ChangedFile("sections/methods/methods.tex", "modified", None)
+    for files in ([], [harmless]):
+        second = sc.forge.seed_pull_request(files=files, head_branch="task/17", head_sha=sc.head_sha,
+                                            base_branch="carla/copia", author="carla")
+        case = {**sc.case, "changes": [{"path": f.path, "status": f.status, "previous_path": None} for f in files]}
+        inp = scenarios.scenario_rule_input(replace(sc, pr=second, case=case), translator("es"))
+        assert (inp.head_sha, inp.changes != ()) == (sc.head_sha, bool(files))
+        findings = scope.run(inp)
+        assert [(f.code, f.severity, f.path) for f in findings] == [("E_VALIDATION_PR_BASE", "error", None)]
+        # Control: con el mismo diff hacia la rama base, la regla no encontraría nada.
+        assert scope.run(replace(inp, pr=replace(second, base_branch=scenarios.BASE_BRANCH))) == []
+
+
+def test_a_fork_pr_to_another_base_reports_the_base(built: _Built) -> None:
+    case = _case("ci-14-fork")
+    case["pr"] = {**case["pr"], "base_branch": "carla/copia"}
+    assert [f.code for f in _run(built.fresh(case))] == ["E_VALIDATION_PR_BASE"]
 
 
 def test_foreign_push_names_the_pusher(built: _Built) -> None:

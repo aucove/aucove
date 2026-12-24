@@ -283,7 +283,7 @@ def test_check_path_follows_convention_vectors(vec, tree):
 | Check de alcance en CI | ci | archivos del PR: modos por `git ls-tree`; lista de archivos por API (`GET /repos/{o}/{r}/pulls/{n}/files`; un renombre es `delete` + `create`) | el check falla | 09-ci |
 
 - **REQ-PERM-12.** `save` y `submit` DEBEN negarse a hacer commit o push si alguna ruta del cambio recibe `allow: false`, y DEBEN listar todas las rutas denegadas con su código.
-- **REQ-PERM-13.** El check de alcance DEBE fallar si la rama cabeza no tiene la forma `task/<n>`, si el autor del PR no es el reclamante o si alguien distinto del reclamante empujó a la rama (09 regla `scope`).
+- **REQ-PERM-13.** El check de alcance DEBE fallar si el PR no va hacia la rama base (09-ci REQ-CI-64), si la rama cabeza no tiene la forma `task/<n>`, si el autor del PR no es el reclamante o si alguien distinto del reclamante empujó a la rama (09 regla `scope`).
 - **REQ-PERM-14.** El check de alcance DEBE evaluarse con la política de la base y la lista de archivos obtenida por API. NO DEBE ejecutar código de la rama del PR.
 - **REQ-PERM-15.** Si el PR supera los 3000 archivos que devuelve la API, el check de alcance DEBE fallar. Para eso `list_pull_request_files` pagina hasta 30 páginas de 100 (08-forja REQ-FORGE-8): un PR de 1001 a 3000 archivos se evalúa entero, y uno de más de 3000 falla con el motivo `too_many_files`.
 

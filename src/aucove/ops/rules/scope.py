@@ -7,6 +7,9 @@ Por cada archivo del PR aplica ``check_change`` en modo ``ci`` con la política 
 ``generated_matches`` sacado del resultado previo de ``roles-sync`` y
 ``generated-sync``. Además falla (REQ-PERM-13..15):
 
+- si el PR no va hacia la rama base (``E_VALIDATION_PR_BASE``, REQ-CI-64), sin mirar sus archivos: los
+  checks son de la cabeza y no del PR, y el diff de otro PR hacia una rama que ya tiene los cambios
+  no los muestra, así que dejaría en verde el del que va hacia la base;
 - si el PR viene de un fork (sin checkout de la cabeza, el job no lee su árbol);
 - si la API lista 3000 archivos o más (su tope: no se puede saber si faltan);
 - si la cabeza no es ``task/<n>`` o no hay un Issue de tarea ``#<n>``;
@@ -20,8 +23,8 @@ separador sino parte del nombre (02 §3.1 y REQ-CONV-7; ver ``_split_git_invalid
 
 Las denegaciones que no dependen de la ruta (sin tarea, reclamo, estado, persona fuera de
 ``people``) se informan una sola vez para el PR, no por archivo. Los hallazgos llevan los
-códigos de ``perm_code`` (00-marco §5.11), más ``E_VALIDATION_TASK_BODY`` y los avisos
-del cuerpo del Issue (03 §8.3).
+códigos de ``perm_code`` (00-marco §5.11), más ``E_VALIDATION_PR_BASE``, ``E_VALIDATION_TASK_BODY`` y
+los avisos del cuerpo del Issue (03 §8.3).
 """
 
 from __future__ import annotations
@@ -64,6 +67,7 @@ _NOT_HELD: Final[str] = "E_CLAIM_NOT_HELD"
 _BAD_STATE: Final[str] = "E_STATE_INVALID_TRANSITION"
 _NOT_MEMBER: Final[str] = "E_PERM_NOT_A_MEMBER"
 _INTERNAL: Final[str] = "E_INTERNAL_UNEXPECTED"
+_OTHER_BASE: Final[str] = "E_VALIDATION_PR_BASE"
 # Denegaciones de check_path que no dependen de la ruta: se informan una vez por PR.
 _PR_LEVEL: Final[frozenset[str]] = frozenset({_NOT_ON_TASK, _NOT_HELD, _BAD_STATE, _NOT_MEMBER})
 
@@ -83,6 +87,7 @@ CODES: Final[Mapping[str, frozenset[str]]] = {
     _NOT_ON_TASK: frozenset({"branch", "reason"}),
     _NOT_HELD: frozenset({"login", "task", "reason"}),
     _BAD_STATE: frozenset({"task", "state"}),
+    _OTHER_BASE: frozenset({"base", "expected"}),
     BODY_CODE: frozenset({"task", "reason"}),
     UNKNOWN_FIELD_CODE: frozenset({"task"}),
     NO_SECTIONS_CODE: frozenset({"task"}),
@@ -104,6 +109,8 @@ def run(inp: RuleInput) -> list[Finding]:
         return [unavailable(RULE, inp, t("scope.unavailable.policy"))]
     if pr is None:
         return [unavailable(RULE, inp, t("scope.unavailable.pr"))]
+    if pr.base_branch != snap.project.base_branch:
+        return [_finding(inp, _OTHER_BASE, base=pr.base_branch, expected=snap.project.base_branch)]
     tree = inp.tree
     if tree is None:  # sin checkout de la cabeza: PR desde un fork
         return [_finding(inp, _NOT_ON_TASK, branch=pr.head_branch, reason=t("scope.reason.fork"))]

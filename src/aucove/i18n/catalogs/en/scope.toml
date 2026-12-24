@@ -81,6 +81,10 @@ hint = "Only the person who claimed the task opens its PR and pushes to its bran
 message = "Task #{task} is in the state {state}, which does not allow merging changes."
 hint = "Check `aucove status --task <n>`: only claimed, current tasks are merged."
 
+[finding.E_VALIDATION_PR_BASE]
+message = "The PR targets {base}, and this project only merges PRs to {expected}."
+hint = "Close it. If the branch has another PR to {expected}, run `aucove/validate` again there, because both share the checks; if it does not, submit with `aucove submit`."
+
 [finding.E_VALIDATION_TASK_BODY]
 message = "The body of Issue #{task} is not valid: {reason}."
 hint = "Fix the Issue with the task form fields, without repeating headings."

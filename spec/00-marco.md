@@ -487,7 +487,7 @@ El formato y la semántica los define 11-trazabilidad. Los nombres son: `Task`, 
 - **Objeto `error`:** `code`, `message`, `retryable`, `hint` y `details` (opcional).
 - **Avisos:** objetos `{code, message, details?}` con `code` = `W_<ÁREA>_<NOMBRE>`; áreas: las de los errores más `OUTPUT`; catálogo cerrado en 05-operaciones §12.2.
 - **Códigos de error de operación:** `E_<ÁREA>_<NOMBRE>` con áreas `CONFIG`, `AUTH`, `FORGE`, `CLAIM`, `PERM`, `STATE`, `VALIDATION`, `NET`, `HUMAN_ONLY`, `INTERNAL`; catálogo cerrado en 05-operaciones §12.1.
-- **Códigos de hallazgo:** los que un validador pone en `data.results[].findings[].code`: `E_`/`W_` de `CONFIG` o `VALIDATION`, `conv.*` (02-convencion) e `IL`/`TX`/`SB` (10-seguridad); en la regla `scope`, los valores de `perm_code` de `result.schema.json` que devuelve `check_path`. Catálogo abierto, publicado por cada capítulo. Una operación con hallazgos `error` falla con `E_VALIDATION_FAILED` (o, fuera de `validate`, `E_CONFIG_INVALID` con `details.code`).
+- **Códigos de hallazgo:** los que un validador pone en `data.results[].findings[].code`: `E_`/`W_` de `CONFIG` o `VALIDATION`, `conv.*` (02-convencion) e `IL`/`TX`/`SB` (10-seguridad); en la regla `scope`, además, los valores de `perm_code` de `result.schema.json` que devuelve `check_path`. Catálogo abierto, publicado por cada capítulo. Una operación con hallazgos `error` falla con `E_VALIDATION_FAILED` (o, fuera de `validate`, `E_CONFIG_INVALID` con `details.code`).
 - No hay otras áreas (en particular, no existe `TRACE`).
 
 ### 5.12 Códigos de capítulo (para `REQ-` y `Q-`)

@@ -1,0 +1,19 @@
+id: ci-22-other-base
+description: >
+  PR desde task/17 hacia otra rama, con un cambio que hacia la rama base pasaría: falla por su
+  base, porque sus checks también se ven en el PR de la misma cabeza que va hacia la rama base
+  (09-ci REQ-CI-64).
+covers: [ci-4.2:other-base]
+task: {number: 17, claimant: carla, sections: [methods]}
+pr: {author: carla, base_branch: carla/copia}
+changes:
+  - status: modified
+    path: sections/methods/methods.tex
+    content: |
+      \section{Métodos}
+      Texto de los métodos, con la fuente de datos.
+expect:
+  valid: false
+  checks: {scope: fail}
+  codes: [E_VALIDATION_PR_BASE]
+  mentions: [carla/copia, hacia main]

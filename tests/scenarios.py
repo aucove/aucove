@@ -35,7 +35,8 @@ Formato del caso (las claves desconocidas son error, para que una errata no pase
     profile: enforced                  # o advisory
     base: {tree: basic, roles: basic, extra_files: {ruta: contenido}, advance: {ruta: contenido}}
     task: {number: 17, claimant: carla, sections: [methods], state: claimed}   # o null
-    pr: {number: 42, author: carla, head_branch: task/17, same_repo: true, draft: false, merge_base: false}
+    pr: {number: 42, author: carla, head_branch: task/17, base_branch: main, same_repo: true, draft: false,
+         merge_base: false}
     changes:
       - {status: modified, path: sections/results/results.tex, content: "..."}
     pushes: [{actor: carla, type: push}]
@@ -50,6 +51,8 @@ Semántica:
 - ``base.advance`` agrega un commit a ``main`` después de crear la rama, y
   ``pr.merge_base`` (que exige ``advance``) fusiona ``main`` en la cabeza con un commit de
   fusión. La lista de archivos del PR es la de la API: el diff de tres puntos.
+- ``pr.base_branch``: la rama hacia la que va el PR (por defecto, ``main``). Otra se crea donde
+  empiezan los cambios del caso, así que el diff del PR es el mismo que hacia ``main``.
 - ``task.state``: ``claimed`` (por defecto; con un PR abierto que no es borrador,
   ``derive_state`` da ``in_review``), ``proposed`` (sin aceptación), ``expired``
   (``state:expired`` puesta por el ``lead``; pide ``pr.draft``) o ``cancelled`` (Issue
@@ -139,7 +142,7 @@ _TOP = {"id", "description", "covers", "profile", "base", "task", "pr", "changes
         "prior", "checks", "expect"}
 _BASE = {"tree", "roles", "extra_files", "advance"}
 _TASK = {"number", "claimant", "sections", "claim_sections", "state", "author", "summary", "plan_refs", "body"}
-_PR = {"number", "author", "head_branch", "same_repo", "draft", "merge_base", "title"}
+_PR = {"number", "author", "head_branch", "base_branch", "same_repo", "draft", "merge_base", "title"}
 _CHANGE = {"status", "path", "previous_path", "content", "mode", "generated"}
 _PUSH = {"actor", "type"}
 _FAULT = {"method", "kind", "nth"}
@@ -247,10 +250,14 @@ def normalize_case(raw: Mapping[str, object]) -> dict[str, Any]:
     head_branch = pr.get("head_branch", default_head)
     if not isinstance(head_branch, str) or not head_branch:
         raise ValueError(f"{cid}.pr: falta head_branch")
+    base_branch = pr.get("base_branch", BASE_BRANCH)
+    if not isinstance(base_branch, str) or not base_branch:
+        raise ValueError(f"{cid}.pr: base_branch inválido {base_branch!r}")
     pr_n = {
         "number": int(pr.get("number", DEFAULT_PR_NUMBER)),
         "author": pr["author"],
         "head_branch": head_branch,
+        "base_branch": base_branch,
         "same_repo": bool(pr.get("same_repo", True)),
         "draft": bool(pr.get("draft", False)),
         "merge_base": bool(pr.get("merge_base", False)),
@@ -622,6 +629,7 @@ def build_scenario(case: Mapping[str, object], tmp: Path, git_env: Mapping[str, 
     if on_task_branch and claimant:
         claim_sha = b.commit(base_files, [base_tip], f"{_meta.CLAIM_SUBJECT}{number}", claimant, _at(180))
         parent = claim_sha
+    start = parent  # donde empiezan los cambios del caso
     head_files = _apply_changes(base_files, c["changes"])
     if c["changes"]:
         parent = b.commit(head_files, [parent], "cambios del caso", pr["author"], _at(240))
@@ -645,7 +653,10 @@ def build_scenario(case: Mapping[str, object], tmp: Path, git_env: Mapping[str, 
 
     # Sin fork, la cabeza es una rama; con fork, una ref aparte que solo mantiene los objetos.
     head_ref = f"refs/heads/{head_branch}" if pr["same_repo"] else f"refs/fork/{pr['number']}/head"
-    b.git("update-ref", "--stdin", input=f"update refs/heads/{BASE_BRANCH} {main_tip}\nupdate {head_ref} {head_sha}\n".encode())
+    refs = {f"refs/heads/{BASE_BRANCH}": main_tip, head_ref: head_sha}
+    if pr["base_branch"] != BASE_BRANCH:
+        refs[f"refs/heads/{pr['base_branch']}"] = start
+    b.git("update-ref", "--stdin", input="".join(f"update {ref} {sha}\n" for ref, sha in refs.items()).encode())
     if pr["same_repo"]:
         b.git("symbolic-ref", "HEAD", head_ref)
     checked_out = False
@@ -664,6 +675,8 @@ def build_scenario(case: Mapping[str, object], tmp: Path, git_env: Mapping[str, 
         files = {p: data for p, (_m, data) in rec.files.items() if "\\" not in p}  # el falso no admite '\'
         forge.seed_commit(files, rec.parents, rec.message, rec.author, sha=rec.sha, date=rec.when)
     forge.seed_branch(BASE_BRANCH, main_tip)
+    if pr["base_branch"] != BASE_BRANCH:
+        forge.seed_branch(pr["base_branch"], start)
     if pr["same_repo"]:
         forge.seed_branch(head_branch, head_sha)
 
@@ -676,7 +689,7 @@ def build_scenario(case: Mapping[str, object], tmp: Path, git_env: Mapping[str, 
         title=pr["title"],
         head_branch=head_branch,
         head_sha=head_sha,
-        base_branch=BASE_BRANCH,
+        base_branch=pr["base_branch"],
         author=pr["author"],
         draft=pr["draft"],
         created_at=_at(300),
@@ -808,7 +821,7 @@ def scenario_rule_input(sc: Scenario, t: Translator, *, prior: Mapping[str, str]
         pr=sc.pr if sc.pr is not None else sc.forge.get_pull_request(int(pr_case["number"])),
         head_ref=str(pr_case["head_branch"]),
         head_sha=sc.head_sha,
-        base_ref=BASE_BRANCH,
+        base_ref=str(pr_case["base_branch"]),
         base_sha=sc.base_sha,
         forge=sc.forge.as_user(CI_LOGIN),
         prior=declared,

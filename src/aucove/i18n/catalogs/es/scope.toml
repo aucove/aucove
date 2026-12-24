@@ -81,6 +81,10 @@ hint = "Solo quien reclamó la tarea abre su PR y empuja a su rama; reclámala c
 message = "La tarea #{task} está en el estado {state}, que no admite integrar cambios."
 hint = "Consulta `aucove status --task <n>`: solo se integran tareas reclamadas y vigentes."
 
+[finding.E_VALIDATION_PR_BASE]
+message = "El PR va hacia {base}, y en este proyecto solo se integran los PR hacia {expected}."
+hint = "Ciérralo. Si la rama tiene otro PR hacia {expected}, vuelve a correr ahí `aucove/validate`, porque los dos comparten los checks; si no lo tiene, entrega con `aucove submit`."
+
 [finding.E_VALIDATION_TASK_BODY]
 message = "El cuerpo del Issue #{task} no es válido: {reason}."
 hint = "Corrige el Issue con los campos del formulario de tarea, sin repetir encabezados."
