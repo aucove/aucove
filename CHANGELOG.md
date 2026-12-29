@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - The squash commit of a PR with commits from more than one account no longer loses its trailers. GitHub adds a line of dashes and a `Co-authored-by` for each of the other accounts, which happens in every handoff, and aucove stopped seeing `Task`, `Section`, `AI-Use` and `Signed-off-by`. The audit then commented on the PR that they had been lost, although they were there. The commits already merged are read correctly too (11-trazabilidad REQ-TRACE-30).
 - Your commits no longer end up in the name of another account. git may be set up with someone else's, which happens with two accounts or on a shared computer, and then GitHub credited that person as a co-author. The commits that aucove makes now carry the account you are working with, and the operation says so with the new warning `W_AUTH_COMMIT_AUTHOR`. `doctor` gives the command that fixes it, and `aucove/validate` points out, without blocking, the commits of other accounts in a PR (`E_VALIDATION_COMMIT_AUTHOR`; 11-trazabilidad REQ-TRACE-95 and REQ-TRACE-96).
+- In a public repository, `init` now creates the Actions policy that lets the checks run. Since 2 December 2026, GitHub blocks `pull_request_target` in public repositories unless a policy allows it: `aucove/validate` and `aucove/owner-review` never arrived, no PR could be merged, and `init` only said to allow it on the web. The policy, `aucove-events`, covers only the workflows of aucove that use that event. In a project that already exists, the lead runs `aucove init` again; `doctor` says so when GitHub blocks a run (06-permisos REQ-PERM-63 and REQ-PERM-64).
+- `aucove/base-audit` no longer fails in the push that `init` makes in a project created from the template. It read the repository from the previous commit, which still had the one of the example (09-ci REQ-CI-65).
+- `init` no longer suggests inviting someone to the organization when the repository belongs to a personal account.
+- The guides call the button to approve "Submit review", which is its current name on GitHub.
 
 ## [0.1.0rc11] - 2026-12-24
 

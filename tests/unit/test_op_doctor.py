@@ -336,12 +336,34 @@ def test_the_forge_reads_fit_the_budget(tmp_path: Path, repo: GitRepo, viewer: s
     run_op(repo.path, env_for(tmp_path, repo.env, email=noreply(viewer)), forge=forge)
     assert forge.calls.count("E") == 0
     rulesets = 2  # aucove-base y aucove-task-branches
-    assert 0 < forge.calls.count("L") <= 19 + PEOPLE + rulesets + BOARD_READS
+    assert 0 < forge.calls.count("L") <= 20 + PEOPLE + rulesets + BOARD_READS  # +1: es un repo público
     methods = [c.method for c in forge.calls.entries()]
     assert methods[:3] == ["identity", "capabilities", "codeowners_errors"]
     assert methods.count("collaborator_permission") == PEOPLE
     assert ("outside_collaborators" in methods) is (viewer == "ana")  # REQ-PERM-55: solo el lead
     assert "last_successful_run" in methods  # REQ-CI-31
+
+
+@pytest.mark.parametrize(("event", "conclusion", "blocked"), [
+    ("pull_request_target", "startup_failure", True),
+    ("pull_request_target", "failure", False),  # corrió, y falló por otra cosa
+    ("workflow_dispatch", "startup_failure", False),
+])
+def test_a_public_repository_that_blocks_the_validation(tmp_path: Path, repo: GitRepo, event: str, conclusion: str,
+                                                        blocked: bool) -> None:
+    """06 REQ-PERM-64: GitHub no dejó empezar la última validación de un PR; ``init`` crea la política."""
+    forge = fake_forge()
+    forge.seed_workflow_run("validate.yml", branch="task/3", sha="a" * 40, conclusion=conclusion, event=event)
+    profile = checks_of(run_op(repo.path, env_for(tmp_path, repo.env), forge=forge))["profile"]
+    assert (profile["status"] == "warn") is blocked and ("pull_request_target" in str(profile["message"])) is blocked
+    if blocked:
+        assert "init" in str(profile["fix"])
+
+
+def test_a_private_repository_does_not_look_at_the_validation(tmp_path: Path, repo: GitRepo) -> None:
+    forge = fake_forge(visibility="private")
+    run_op(repo.path, env_for(tmp_path, repo.env), forge=forge)
+    assert "last_run" not in [c.method for c in forge.calls.entries()]
 
 
 def test_the_board_cache_saves_its_reads(tmp_path: Path, repo: GitRepo) -> None:

@@ -135,6 +135,7 @@ from .base import (
     RefNamespace,
     RepoRef,
     Review,
+    EventPolicy,
     RulesetInfo,
     SecretScope,
     WorkflowPermissions,
@@ -270,6 +271,7 @@ _PERMISSIONS: Mapping[str, str | None] = {
     "successful_runs": "actions=read",
     "pulls_for_commit": "contents=read,pull_requests=read",
     "last_successful_run": "actions=read",
+    "last_run": "actions=read",
     "upsert_check_run": "checks=write",
     # Lecturas de la configuración (00-marco D-65; REQ-FORGE-73)
     "repo_settings": "metadata=read",
@@ -292,6 +294,8 @@ _ADMIN_PERMISSIONS: Mapping[str, str | None] = {
     "set_actions_policy": "administration=write",
     "workflow_permissions": "administration=read",
     "set_workflow_permissions": "administration=write",
+    "event_policy": "administration=read",
+    "upsert_event_policy": "administration=write",
     "retention_days": "administration=read",
     "set_retention_days": "administration=write",
     "collaborator_permission": "metadata=read",
@@ -700,6 +704,8 @@ class _AdminState:
     retention: int | None  # None: el endpoint no existe (REQ-PERM-57)
     org: dict[str, object] | None  # None: el dueño es una cuenta personal
     rulesets: dict[int, dict[str, Any]] = field(default_factory=dict)  # id -> definición (con name)
+    # Políticas de Actions que limitan eventos (06 REQ-PERM-63): id -> definición; None: sin el endpoint
+    event_policies: dict[int, dict[str, Any]] | None = field(default_factory=dict)
     outside: set[str] = field(default_factory=set)  # logins en minúsculas: colaboradores externos
     invitations: dict[str, str] = field(default_factory=dict)  # login en minúsculas -> permiso pendiente
     tokens: dict[str, str | None] = field(default_factory=dict)  # token -> login; None: token inválido
@@ -2831,6 +2837,16 @@ class FakeForge:
         except _HttpError as e:
             raise self._classify("last_successful_run", e) from e
 
+    def last_run(self, workflow_file: str) -> WorkflowRun | None:
+        s = self._s
+        wanted = workflow_file.rsplit("/", 1)[-1]
+        try:
+            with self._request("last_run", "GET", "L", {"workflow_file": workflow_file}):
+                runs = [r for r in s.workflow_runs if r.workflow_file == wanted]
+                return s.run_of(max(runs, key=lambda r: (r.created_at, r.id))) if runs else None
+        except _HttpError as e:
+            raise self._classify("last_run", e) from e
+
     def upsert_check_run(self, sha: str, name: str, *, conclusion: str, summary: str) -> None:
         """Un solo check run ``name`` en ``sha``: lo actualiza o lo crea (REQ-FORGE-70).
 
@@ -2984,11 +3000,12 @@ class FakeForge:
         Claves: ``settings`` (se mezcla), ``actions_repo``, ``actions_org``, ``workflow_repo``,
         ``workflow_org`` (``None``: no se puede leer), ``retention`` (``None``: sin endpoint),
         ``org`` (``None``: cuenta personal), ``outside`` (logins de colaboradores externos),
-        ``fresh`` (un repo recién creado: sin rulesets, la base no está protegida) y
-        ``plan_visible`` (``False``: el visor no ve el plan de la org, 08 §3.2).
+        ``fresh`` (un repo recién creado: sin rulesets, la base no está protegida),
+        ``plan_visible`` (``False``: el visor no ve el plan de la org, 08 §3.2) y
+        ``event_policies`` (``None``: una forja sin las políticas de eventos).
         """
         _check_fields(fields, {"settings", "actions_repo", "actions_org", "workflow_repo", "workflow_org",
-                               "retention", "org", "outside", "fresh", "plan_visible"})
+                               "retention", "org", "outside", "fresh", "plan_visible", "event_policies"})
         with self._s.lock:
             admin = self._s.admin
             if "settings" in fields:
@@ -3012,6 +3029,8 @@ class FakeForge:
                 admin.protected_by_default = not bool(fields["fresh"])
             if "plan_visible" in fields:
                 admin.plan_visible = bool(fields["plan_visible"])
+            if "event_policies" in fields:
+                admin.event_policies = copy.deepcopy(fields["event_policies"])  # type: ignore[assignment]
             self._caps = None
 
     def seed_environment(
@@ -3705,7 +3724,7 @@ class FakeAdmin:
 
     def _fail(self, method: str, e: _HttpError) -> ForgeError:
         text = e.message.lower()
-        unsupported = ("ruleset", "upsert_ruleset", "put_environment")
+        unsupported = ("ruleset", "upsert_ruleset", "put_environment", "event_policy", "upsert_event_policy")
         if method in unsupported and (e.status == 404 or "upgrade" in text or "not supported" in text):
             return ForgeUnsupported(f"{method}: HTTP {e.status}: {e.message}", http_status=e.status)
         return self._view._classify(method, e)
@@ -3906,6 +3925,40 @@ class FakeAdmin:
         except _HttpError as e:
             raise self._fail("branch_rules", e) from e
 
+    # -- eventos permitidos por workflow (06 §4.3, REQ-PERM-63)
+
+    def _event_policies(self) -> dict[int, dict[str, Any]]:
+        if self._s.admin.event_policies is None:
+            raise _HttpError(404, "Not Found")
+        return self._s.admin.event_policies
+
+    def event_policy(self, name: str) -> EventPolicy | None:
+        try:
+            with self._request("event_policy", "GET", "L", {"name": name}):
+                self._require_admin()
+                for ident, p in sorted(self._event_policies().items()):
+                    if p["name"] == name:
+                        return EventPolicy(ident, name, p["enforcement"], tuple(p["workflows"]), tuple(p["events"]))
+                return None
+        except _HttpError as e:
+            raise self._fail("event_policy", e) from e
+
+    def upsert_event_policy(self, name: str, *, workflows: Sequence[str], events: Sequence[str]) -> int:
+        try:
+            with self._request("upsert_event_policy", "GET", "L", {"name": name}):
+                self._require_admin()
+                policies = self._event_policies()
+                if not workflows or not events:
+                    raise _HttpError(422, "Validation Failed")
+                found = next((i for i, p in sorted(policies.items()) if p["name"] == name), None)
+                self._view._log("upsert_event_policy", "POST" if found is None else "PUT", "E", {"name": name})
+                ident = self._s.new_id() if found is None else found
+                policies[ident] = {"name": name, "enforcement": "active", "workflows": list(workflows),
+                                   "events": list(events)}
+                return ident
+        except _HttpError as e:
+            raise self._fail("upsert_event_policy", e) from e
+
     # -- environment de la firma del proyecto (06 §4.3b; 00-marco D-72)
 
     def environment(self, name: str) -> EnvironmentInfo | None:
@@ -3961,6 +4014,8 @@ def _admin_to_json(a: _AdminState) -> dict[str, Any]:
         "retention": a.retention,
         "org": copy.deepcopy(a.org),
         "rulesets": {str(k): copy.deepcopy(v) for k, v in sorted(a.rulesets.items())},
+        "event_policies": None if a.event_policies is None else {
+            str(k): copy.deepcopy(v) for k, v in sorted(a.event_policies.items())},
         "outside": sorted(a.outside),
         "invitations": dict(sorted(a.invitations.items())),
         "tokens": dict(sorted(a.tokens.items())),
@@ -3985,6 +4040,8 @@ def _admin_from_json(data: object, visibility: str) -> _AdminState:
     if "org" in data:
         admin.org = copy.deepcopy(data["org"])
     admin.rulesets = {int(k): copy.deepcopy(v) for k, v in (data.get("rulesets") or {}).items()}
+    policies = data.get("event_policies", {})
+    admin.event_policies = None if policies is None else {int(k): copy.deepcopy(v) for k, v in policies.items()}
     admin.outside = {str(x).casefold() for x in data.get("outside") or ()}
     admin.invitations = {str(k): str(v) for k, v in (data.get("invitations") or {}).items()}
     admin.tokens = {str(k): (None if v is None else str(v)) for k, v in (data.get("tokens") or {}).items()}

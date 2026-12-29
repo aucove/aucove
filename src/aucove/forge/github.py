@@ -111,6 +111,7 @@ from .base import (
     RefNamespace,
     RepoRef,
     Review,
+    EventPolicy,
     RulesetInfo,
     SecretScope,
     WorkflowPermissions,
@@ -231,6 +232,7 @@ _PERMISSIONS: Mapping[str, str] = {
     "successful_runs": "actions=read",
     "pulls_for_commit": "contents=read,pull_requests=read",
     "last_successful_run": "actions=read",
+    "last_run": "actions=read",
     "upsert_check_run": "checks=write",
     # ForgeAdmin (08 §2.2; 00-marco D-62)
     "repo_settings": "administration=read",
@@ -247,6 +249,8 @@ _PERMISSIONS: Mapping[str, str] = {
     "org_settings": "organization_administration=read",
     "rulesets": "administration=read",
     "upsert_ruleset": "administration=write",
+    "event_policy": "administration=read",
+    "upsert_event_policy": "administration=write",
     "branch_rules": "metadata=read",
 }
 
@@ -2547,6 +2551,16 @@ class GitHubAdapter:
         ]
         return self._run(rows[0]) if rows else None
 
+    def last_run(self, workflow_file: str) -> WorkflowRun | None:
+        """El run más reciente del workflow; un ``startup_failure`` no llegó a empezar (REQ-PERM-64)."""
+        path = f"actions/workflows/{self._workflow(workflow_file)}/runs"
+        try:
+            data = self._obj(self._call("last_run", "GET", path, params={"per_page": 1}), "last_run")
+        except _HttpError as e:
+            raise self._classify("last_run", e) from e
+        rows = [d for d in data.get("workflow_runs") or () if isinstance(d, dict)]
+        return self._run(rows[0]) if rows else None
+
     # -- escrituras de configuración y del CI ----------------------------------------------------
 
     def _unsupported_plan(self, label: str, e: _HttpError) -> ForgeError:
@@ -2982,6 +2996,58 @@ class GitHubAdmin:
         except _HttpError as e:
             raise self._gh._classify("branch_rules", e) from e
         return [dict(item) for item in items if isinstance(item, dict)]
+
+    # -- eventos permitidos por workflow (06 §4.3, REQ-PERM-63) -------------------------------
+
+    def _event_policy_id(self, name: str) -> int | None:
+        for d in self._gh._all("event_policy", "actions/policies", {"has_parents": False}, key="policies"):
+            ident = d.get("id") if isinstance(d, dict) else None
+            if isinstance(ident, int) and not isinstance(ident, bool) and d.get("name") == name:
+                return ident
+        return None
+
+    def event_policy(self, name: str) -> EventPolicy | None:
+        try:
+            found = self._event_policy_id(name)
+            if found is None:
+                return None
+            data = self._gh._obj(self._gh._call("event_policy", "GET", f"actions/policies/{found}"), "event_policy")
+        except _HttpError as e:
+            raise self._gh._unsupported_plan("event_policy", e) from e
+        path = (data.get("conditions") or {}).get("workflow_path") or {}
+        events: list[str] = []
+        for rule in data.get("rules") or ():
+            if isinstance(rule, dict) and rule.get("type") == "restrict_action_events":
+                events += [str(x) for x in (rule.get("parameters") or {}).get("allowed_events") or ()]
+        workflows = [str(x) for x in path.get("include") or ()] + [f"!{x}" for x in path.get("exclude") or ()]
+        return EventPolicy(found, name, str(data.get("enforcement", "")), tuple(workflows), tuple(events))
+
+    def upsert_event_policy(self, name: str, *, workflows: Sequence[str], events: Sequence[str]) -> int:
+        """Crea o reemplaza la política ``name``, activa y solo para esos archivos."""
+        body = {
+            "name": name,
+            "enforcement": "active",
+            "conditions": {"workflow_path": {"include": list(workflows), "exclude": []}},
+            "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": list(events)}}],
+        }
+        try:
+            existing = self._event_policy_id(name)
+            if existing is not None:
+                self._gh._call("upsert_event_policy", "PUT", f"actions/policies/{existing}", body=body)
+                return existing
+            try:
+                resp = self._gh._call("upsert_event_policy", "POST", "actions/policies", body=body, idempotent=False)
+            except (NetworkTimeout, ForgeUnavailable):
+                found = self._event_policy_id(name)  # REQ-FORGE-35: buscar el efecto antes de repetir
+                if found is None:
+                    raise
+                return found
+        except _HttpError as e:
+            raise self._gh._unsupported_plan("upsert_event_policy", e) from e
+        ident = self._gh._obj(resp, "upsert_event_policy").get("id")
+        if not isinstance(ident, int) or isinstance(ident, bool):
+            raise ForgeValidationError("upsert_event_policy: unexpected response from the forge")
+        return ident
 
     # -- environment de la firma del proyecto (06 §4.3b; 00-marco D-72) -----------------------
 

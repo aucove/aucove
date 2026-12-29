@@ -122,6 +122,7 @@ from .protections import (
 )
 from .registry import REGISTRY
 from .result import MAX_TEXT, OpError, Result, WarningObj, clip, fail, make_error, make_warning, ok
+from .rules.ci_policy import VALIDATE_WORKFLOW
 from .rules.roles_sync import compare_files, is_skill_path, regenerate, tree_reader
 from .snapshot import EXPIRE_WORKFLOW
 
@@ -202,6 +203,7 @@ HALF_STATES: Mapping[str, tuple[Literal["owner", "lead"], str]] = {
 MAX_HALF_STATES = 20  # en data.half_states; el mensaje dice cuántas más hay
 EXPIRE_FILE = EXPIRE_WORKFLOW.rsplit("/", 1)[-1]
 EXPIRE_STALE = timedelta(days=2)  # 09-ci REQ-CI-31
+VALIDATE_FILE = VALIDATE_WORKFLOW.rsplit("/", 1)[-1]  # el check requerido que usa pull_request_target (09-ci §5.2)
 
 
 # El fix puede llevar el enlace prellenado del token, de más de 200 caracteres, y juntar varios
@@ -1033,9 +1035,22 @@ class _Doctor:
                 problems.append(t("doctor.profile.warn_classic", ruleset=BASE_RULESET))
         if self.rulesets is not None:
             problems += self._ruleset_problems(caps, cfg, checks, effective_missing=bool(missing))
+        if caps.visibility == "public" and self._events_blocked():
+            problems.append(t("doctor.profile.warn_events"))
         if problems:
             return Check("profile", "warn", " ".join([t("doctor.profile.enforced"), *problems]), fix)
         return Check("profile", "ok", t("doctor.profile.ok_enforced", ruleset=BASE_RULESET, checks=", ".join(checks)))
+
+    def _events_blocked(self) -> bool:
+        """REQ-PERM-64: la última corrida de ``validate.yml`` no llegó a empezar, que es lo que hace GitHub en
+        un repositorio público si ninguna política permite ``pull_request_target``. La política misma solo la
+        lee quien tiene Administration."""
+        assert self.forge is not None
+        try:
+            run = self.forge.last_run(VALIDATE_FILE)
+        except ForgeError:  # sin el workflow o sin permiso: no se sabe
+            return False
+        return run is not None and run.conclusion == "startup_failure" and run.event == "pull_request_target"
 
     def _ruleset_problems(self, caps: Capabilities, cfg: ProjectConfig, checks: Sequence[str], *,
                           effective_missing: bool) -> list[str]:

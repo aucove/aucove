@@ -330,6 +330,7 @@ arg_forced = "Whether the push was forced (`github.event.forced`): `true` or `fa
 arg_summary = "Job summary file (`GITHUB_STEP_SUMMARY`)."
 no_repo = "The current directory is not the checkout of a git repository: nothing can be audited."
 new_branch = "The base is new (no previous commit): there is nothing to audit."
+before_init = "The previous commit is the template before it was set up: this push is the one from `init`, and there is nothing to audit."
 policy_unavailable = "The policy of commit `{sha}` could not be read (`{code}`): nothing was audited."
 failed = "The audit did not finish (`{code}`)."
 summary_failed = "The job summary could not be written: {path}"

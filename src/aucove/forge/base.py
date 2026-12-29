@@ -65,6 +65,7 @@ __all__ = [
     "rules_summary",
     "ActionsPolicy",
     "WorkflowPermissions",
+    "EventPolicy",
     "RulesetInfo",
     "EnvironmentInfo",
     "SecretScope",
@@ -511,6 +512,7 @@ class ForgeAdapter(Protocol):
     # GET /repos/{o}/{r}/actions/workflows/{f}/runs?branch=<branch>&status=success&per_page=1;
     # el run exitoso más reciente, o None si no hay ninguno
     def last_successful_run(self, workflow_file: str, branch: str) -> WorkflowRun | None: ...
+    def last_run(self, workflow_file: str) -> WorkflowRun | None: ...  # el más reciente, como haya terminado
     # Desde H3 (00-marco D-56): un solo check run con ese nombre en sha, que se actualiza o se
     # crea (REQ-FORGE-70). Solo lo usa ci editor-review, con el GITHUB_TOKEN de Actions
     def upsert_check_run(self, sha: str, name: str, *, conclusion: str, summary: str) -> None: ...
@@ -631,6 +633,20 @@ class RulesetInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class EventPolicy:
+    """Una política de Actions del repositorio que limita los eventos (06-permisos REQ-PERM-63).
+
+    Es una lista de permitidos: en los workflows de ``workflows``, solo corren los ``events``.
+    """
+
+    id: int
+    name: str
+    enforcement: str  # active | evaluate | disabled
+    workflows: tuple[str, ...]  # rutas o patrones, con «!» los excluidos; vacía: todos
+    events: tuple[str, ...]  # vacía: la política no limita los eventos
+
+
+@dataclass(frozen=True, slots=True)
 class EnvironmentInfo:
     """Un environment del repositorio y sus reglas de despliegue (06-permisos REQ-PERM-61; 00-marco D-72).
 
@@ -671,6 +687,9 @@ class ForgeAdmin(Protocol):
     def set_actions_policy(self, *, enabled: bool, allowed_actions: str, sha_pinning_required: bool) -> None: ...
     def workflow_permissions(self, level: AdminLevel = "repo") -> WorkflowPermissions | None: ...
     def set_workflow_permissions(self, *, default: Literal["read", "write"], can_approve: bool) -> None: ...
+    # Eventos permitidos por workflow (06 §4.3, REQ-PERM-63): None = el repositorio no tiene esa política
+    def event_policy(self, name: str) -> EventPolicy | None: ...
+    def upsert_event_policy(self, name: str, *, workflows: Sequence[str], events: Sequence[str]) -> int: ...
     # Retención de artefactos y registros (REQ-PERM-57): None = el endpoint no existe
     def retention_days(self) -> int | None: ...
     def set_retention_days(self, days: int) -> None: ...

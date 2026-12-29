@@ -208,7 +208,7 @@ class _Check:
         return any(uses in raw and _VERSION_COMMENT.search(raw) for raw in self.raw_lines)
 
 
-def _events(doc: Mapping[object, object]) -> set[str]:
+def workflow_events(doc: Mapping[object, object]) -> set[str]:
     """Nombres de los disparadores; ``on`` o ``True`` (un cargador YAML 1.1 lee ``on`` como booleano)."""
     on = doc["on"] if "on" in doc else doc.get(True, _MISSING)
     if isinstance(on, str):
@@ -625,7 +625,7 @@ def check_document(
         chk.add(None, "top_permissions_missing")
     elif not (isinstance(perms, Mapping) and not perms):
         chk.add("/permissions", "top_permissions_not_empty")
-    events = _events(doc)
+    events = workflow_events(doc)
     on_pointer = "/on" if "on" in doc else None
     if "pull_request_target" in events and path not in PRT_WORKFLOWS:
         chk.add(on_pointer, "pull_request_target")

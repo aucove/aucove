@@ -10,7 +10,10 @@ política leída queda como la de la invocación (``OpContext.use_policy``): de 
 el repositorio. Clasifica cómo entró cada commit (``merge_audit`` de 06 §3.5):
 
 - La política es la de ``--before``: ``project.yaml`` y ``roles.yaml`` de ese commit, con el
-  respaldo de REQ-PERM-4 (``config.base.read_policy_at``).
+  respaldo de REQ-PERM-4 (``config.base.read_policy_at``). El repositorio es el del run
+  (``GITHUB_REPOSITORY``), no el que diga esa política.
+- El push de ``init`` en un proyecto creado desde la plantilla no se audita (REQ-CI-65): el commit
+  anterior todavía es la plantilla, con su repositorio y sus personas de ejemplo.
 - ``--forced true``: ``force_push``, una vez por push (``before`` ya no es ancestro de ``after``
   y sus commits pueden no estar en el checkout). Si ``before`` falta, la política sale de
   ``after``: para la marca de un ``force_push`` solo da la base, la mención y el idioma.
@@ -60,6 +63,8 @@ from ..forge.base import NULL_SHA, ForgeError
 from ..i18n import Translator, resolve_lang, translator
 from .ci_comment import append_summary
 from .ci_plan import EXIT_ERROR, EXIT_OK
+from ..render.project import template_vars
+from .context import ForgeTarget, github_repository
 from .registry import CiCommand
 from .result import OpError
 
@@ -363,6 +368,12 @@ def _policy_ref(git: Git, args: argparse.Namespace) -> str:
     return str(args.before)
 
 
+def _before_init(snap: BaseSnapshot, here: str) -> bool:
+    """REQ-CI-65: la política es la de la plantilla sin configurar, y este repositorio no es el suyo."""
+    example = template_vars().get("forge_repo", "").casefold()
+    return bool(example) and (snap.project.forge_repo or "").casefold() == example != here.casefold()
+
+
 def run(args: argparse.Namespace, ctx: OpContext, out: TextIO) -> int:
     """``ci audit``: clasifica el push ``--before..--after`` y marca lo que no es ``compliant``."""
     from ..config.base import read_policy_at
@@ -385,7 +396,13 @@ def run(args: argparse.Namespace, ctx: OpContext, out: TextIO) -> int:
     except OpError as exc:
         _say(plain("ci.audit.policy_unavailable", sha=ref[:12], code=exc.code))
         return EXIT_ERROR
+    here = github_repository(env)
+    if here is not None and _before_init(snap, here):
+        _say(plain("ci.audit.before_init"))
+        return EXIT_OK
     ctx.use_policy(snap)
+    if here is not None and not ctx.injected_forge:
+        ctx.use_forge_target(ForgeTarget("github", here))
     t = translator(resolve_lang(cli=None, env=env, project=snap.project.language))  # mensajes (REQ-ARCH-69)
     try:
         forge = ctx.forge()

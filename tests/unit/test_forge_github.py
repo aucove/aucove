@@ -1747,6 +1747,48 @@ def test_admin_rulesets() -> None:
         make_admin(denied).upsert_ruleset("x", {})
 
 
+def test_admin_event_policy() -> None:
+    """06 REQ-PERM-63, con la forma de docs.github.com/en/rest/actions/policies."""
+    policy = {"id": 7, "name": "aucove-events", "target": "actions", "source_type": "Repository", "enforcement": "active",
+              "conditions": {"workflow_path": {"include": [".github/workflows/validate.yml"], "exclude": []}},
+              "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request_target"]}},
+                        {"type": "require_lockfile"}]}
+    api = Api().on("GET", "actions/policies", {"total_count": 1, "policies": [{"id": 7, "name": "aucove-events"}]})
+    api.on("GET", "actions/policies/7", policy).on("PUT", "actions/policies/7", policy)
+    admin = make_admin(api)
+    info = admin.event_policy("aucove-events")
+    assert info is not None and (info.id, info.enforcement) == (7, "active")
+    assert (info.workflows, info.events) == ((".github/workflows/validate.yml",), ("pull_request_target",))
+    assert admin.event_policy("otra") is None
+    policy["conditions"]["workflow_path"]["exclude"] = [".github/workflows/validate.yml"]  # type: ignore[index]
+    excluded = admin.event_policy("aucove-events")  # no es la de init: así la repara
+    assert excluded is not None and excluded.workflows == (".github/workflows/validate.yml", "!.github/workflows/validate.yml")
+    assert api.calls("GET", "actions/policies")[0].url.params["has_parents"] == "false"
+    assert admin.upsert_event_policy("aucove-events", workflows=["a.yml"], events=["push"]) == 7
+    assert api.body(api.calls("PUT")[0]) == {
+        "name": "aucove-events", "enforcement": "active",
+        "conditions": {"workflow_path": {"include": ["a.yml"], "exclude": []}},
+        "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["push"]}}]}
+    created = Api().on("GET", "actions/policies", {"total_count": 0, "policies": []})
+    created.on("POST", "actions/policies", Reply(201, {"id": 9}))
+    assert make_admin(created).upsert_event_policy("x", workflows=["a.yml"], events=["push"]) == 9
+    with pytest.raises(ForgeUnsupported):
+        make_admin(Api().on("GET", "actions/policies", 404)).event_policy("x")
+    denied = Api().on("GET", "actions/policies", Reply(403, {"message": "Resource not accessible by personal access token"}))
+    with pytest.raises(ForgePermissionError) as refused:
+        make_admin(denied).upsert_event_policy("x", workflows=["a.yml"], events=["push"])
+    assert "administration=write" in (refused.value.hint or "")
+
+
+def test_last_run_of_a_blocked_workflow() -> None:
+    row = run_json(5, name="validate", event="pull_request_target", conclusion="startup_failure")
+    api = Api().on("GET", "actions/workflows/validate.yml/runs", {"workflow_runs": [row]})
+    run = make(api).last_run("validate.yml")
+    assert run is not None and (run.id, run.event, run.conclusion) == (5, "pull_request_target", "startup_failure")
+    assert dict(api.requests[0].url.params) == {"per_page": "1"}
+    assert make(Api().on("GET", "actions/workflows/v.yml/runs", {"workflow_runs": []})).last_run("v.yml") is None
+
+
 # ---------------------------------------------------------------------------
 # Lecturas de la configuración con el token de la persona (00-marco D-65; REQ-FORGE-73)
 # ---------------------------------------------------------------------------

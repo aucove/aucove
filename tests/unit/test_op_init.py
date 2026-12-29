@@ -128,13 +128,14 @@ def test_a_fresh_enforced_repository(tmp_path: Path) -> None:
     assert prot["repo_settings"] == "applied" and prot["actions_permissions"] == "applied"
     assert prot[f"ruleset:{_meta.NAME}-base"] == "applied" and prot[f"ruleset:{_meta.NAME}-task-branches"] == "applied"
     assert prot[f"ruleset:{_meta.NAME}-workflows"] == "unsupported"  # repo público: sin push rulesets
-    assert prot["pull_request_target"] == "skipped"
+    assert prot["pull_request_target"] == "applied"
     assert "W_PERM_DEPUTY_MISSING" in codes(result) and "W_FORGE_CHECKS_SPOOFABLE" in codes(result)
     # Lo que quedó en la forja
     admin = w.forge.admin_state()
     assert admin["settings"]["allow_merge_commit"] is False
     assert admin["settings"]["squash_merge_commit_message"] == "PR_BODY"
     assert admin["actions"]["repo"]["sha_pinning_required"] is True
+    assert list(admin["event_policies"].values()) == [EVENTS]  # REQ-PERM-63: solo los que lo usan, con sus eventos
     base = next(r for r in admin["rulesets"].values() if r["name"] == f"{_meta.NAME}-base")
     assert base["bypass_actors"] == [{"actor_id": w.forge.identity().id, "actor_type": "User",
                                       "bypass_mode": "pull_request"}]
@@ -149,9 +150,60 @@ def test_a_fresh_enforced_repository(tmp_path: Path) -> None:
     assert w.repo.git("status", "--porcelain").strip() == ""
     project = (w.repo.path / "project.yaml").read_text(encoding="utf-8")
     assert "language: es" in project and "  repo: lab-x/estudio" in project
-    assert any("pull_request_target" in step for step in data["pending_steps"])  # type: ignore[union-attr]
+    assert not any("pull_request_target" in step for step in data["pending_steps"])  # type: ignore[union-attr]
     text = init_op.render_text(result, translator("es"))
     assert text.startswith("init en lab-x/estudio") and "noreply" in text and "pull_request_target" in text
+
+
+# 06 REQ-PERM-63: lo que dejan los workflows de la plantilla en la política de eventos
+EVENTS = {"name": f"{_meta.NAME}-events", "enforcement": "active", "events": ["pull_request_target", "push", "workflow_run"],
+          "workflows": [f".github/workflows/{n}.yml" for n in ("owner-review", "seal", "validate")]}
+
+
+def test_the_event_policy_is_repaired(tmp_path: Path) -> None:
+    """Alguien la cambió, o es de una versión con otros workflows: se vuelve a poner la del proyecto."""
+    w = init_world(tmp_path)
+    assert run_init(w, language="es").ok
+    ident = next(iter(w.forge.admin_state()["event_policies"]))
+    w.forge.seed_admin(event_policies={int(ident): {**EVENTS, "events": ["push"]}})
+    again = valid(run_init(w))
+    assert again.ok and protections(again)["pull_request_target"] == "applied"
+    assert w.forge.admin_state()["event_policies"] == {ident: EVENTS}
+
+
+def test_the_event_policy_only_opens_the_workflows_that_may_use_it() -> None:
+    """Un workflow propio con ``pull_request_target`` sigue bloqueado: SB06 no lo admite (10-seguridad §6.4)."""
+    from aucove.ops.protections import restricted_events
+
+    files = {".github/workflows/validate.yml": b"on:\n  pull_request_target: {}\n  workflow_dispatch: {}\n",
+             ".github/workflows/propio.yml": b"on: [pull_request_target, issue_comment]\n",
+             ".github/workflows/seal.yml": b"on: push\n"}
+    assert restricted_events(files) == ([".github/workflows/validate.yml"], ["pull_request_target", "workflow_dispatch"])
+    assert restricted_events({}) == ([], [])
+
+
+def test_without_event_policies_it_says_what_to_create(tmp_path: Path) -> None:
+    w = init_world(tmp_path)
+    w.forge.seed_admin(event_policies=None)
+    result = valid(run_init(w, language="es"))
+    assert result.ok and protections(result)["pull_request_target"] == "skipped"
+    [step] = [s for s in result.data["pending_steps"] if "pull_request_target" in s]  # type: ignore[union-attr]
+    assert all(f"`{x}`" in step for x in [EVENTS["name"], *EVENTS["workflows"], *EVENTS["events"]])
+
+
+def test_a_private_repository_needs_no_event_policy(tmp_path: Path) -> None:
+    w = init_world(tmp_path, visibility="private")
+    result = run_init(w, language="es")
+    assert result.ok and "pull_request_target" not in protections(result)
+    assert w.forge.admin_state()["event_policies"] == {}
+
+
+def test_the_invitation_in_a_personal_account(tmp_path: Path) -> None:
+    w = init_world(tmp_path, files={"roles.yaml": _team_roles()})
+    w.forge.seed_admin(org=None)
+    steps = valid(run_init(w, language="es")).data["pending_steps"]  # type: ignore[index]
+    [step] = [s for s in steps if "`carla`" in s]  # type: ignore[union-attr]
+    assert "aceptarla en GitHub" in step and "organización" not in step
 
 
 def test_a_second_run_changes_nothing(tmp_path: Path) -> None:
@@ -436,8 +488,8 @@ def test_collaborators_and_the_call_budget(tmp_path: Path) -> None:
     entries = w.forge.calls.entries()
     people = 2
     assert result.data["setup_task"] is not None  # type: ignore[index]  # plan.md sigue siendo el de la plantilla
-    assert sum(c.kind == "L" for c in entries) <= 37 + people
-    assert sum(c.kind in ("E", "C") for c in entries) <= 21 + people
+    assert sum(c.kind == "L" for c in entries) <= 40 + people
+    assert sum(c.kind in ("E", "C") for c in entries) <= 22 + people
     assert sum(c.kind == "C" for c in entries) <= 1  # la tarea de preparación (00-marco D-70)
 
 

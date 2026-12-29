@@ -83,7 +83,7 @@ If someone is already working on that part, your agent tells you who it is and o
 <details>
 <summary>Someone is correcting your part</summary>
 
-GitHub tells you when they start, and your agent reminds you when you open a session. You do not have to do anything until the submission arrives. Then open it on GitHub, look at the change in the "Files changed" tab and press "Review changes" → "Approve", or "Request changes" with a comment. Merging it is up to the lead.
+GitHub tells you when they start, and your agent reminds you when you open a session. You do not have to do anything until the submission arrives. Then open it on GitHub, look at the change in the "Files changed" tab and press "Submit review" → "Approve", or "Request changes" with a comment. Merging it is up to the lead.
 
 In the meantime you cannot start another task in that part. If you need it right away, tell your agent "release task 20", with the number of the correction: the part becomes free, and what that person had done is archived.
 
@@ -300,6 +300,13 @@ aucove cannot read the task's form, almost always because its text repeats a hea
 <summary>The submission does not build the PDF on your computer because Perl is missing</summary>
 
 On Windows with MiKTeX, `latexmk` needs Perl, which MiKTeX does not include. With `compile_on_submit: if_available` in `project.yaml`, the submission then skips the build on your computer (the `local-build` check stays at `skip`); if it stops at `local-build` saying that MiKTeX cannot find Perl, what it already did stays saved and it resumes from there. CI builds the PDF anyway. To build on your computer too, install [Strawberry Perl](https://strawberryperl.com/) in a terminal opened from the Start menu, with `winget install --id StrawberryPerl.StrawberryPerl -e`, and restart your agent's app, which only sees what was installed before it opened. If you do not want to build on your computer, submit from your terminal with `aucove submit --no-compile`.
+
+</details>
+
+<details>
+<summary>In a public repo, the checks of the submissions never arrive, and Actions says "Startup failure"</summary>
+
+Since 2 December 2026, GitHub blocks in public repos the event that the checks of aucove use, unless the repo allows it with a policy. Without them nothing can be merged. `aucove init` creates that policy: if the project is older, the lead updates aucove and runs `aucove init` again. The submissions that were already open are validated with their next change, or when their PR is closed and reopened.
 
 </details>
 

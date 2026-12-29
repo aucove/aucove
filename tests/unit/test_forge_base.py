@@ -292,7 +292,7 @@ SPEC_MEMBERS = {
     "get_workflow_run", "successful_runs",  # successful_runs: D-34, enmienda de D-45 (ci seal)
     "upsert_check_run",  # desde H3 (D-56, REQ-FORGE-70)
 }
-D34H_MEMBERS = {"pulls_for_commit", "last_successful_run"}
+D34H_MEMBERS = {"pulls_for_commit", "last_successful_run", "last_run"}  # last_run: 06 REQ-PERM-64
 # 08 §2 (00-marco D-65; REQ-FORGE-73): las lecturas de la configuración, solo GET, para doctor, con
 # el environment de la firma del proyecto (00-marco D-72)
 D65_READS = {
@@ -306,6 +306,7 @@ ADMIN_MEMBERS = {
     "collaborator_permission", "add_collaborator", "outside_collaborators", "user_id", "org_settings",
     "ruleset", "upsert_ruleset", "branch_rules",
     "environment", "put_environment", "secret_names",  # 06 §4.3b (00-marco D-72)
+    "event_policy", "upsert_event_policy",  # 06 §4.3 (REQ-PERM-63)
 }
 
 

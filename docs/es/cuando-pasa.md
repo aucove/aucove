@@ -83,7 +83,7 @@ Si alguien ya está trabajando en esa parte, tu agente te dice quién y te ofrec
 <details>
 <summary>Alguien corrige tu parte</summary>
 
-GitHub te avisa cuando empieza, y tu agente te lo recuerda al abrir una sesión. No tienes que hacer nada hasta que llegue la entrega. Entonces ábrela en GitHub, mira el cambio en la pestaña «Files changed» y pulsa «Review changes» → «Approve», o «Request changes» con un comentario. Integrarla le toca al responsable.
+GitHub te avisa cuando empieza, y tu agente te lo recuerda al abrir una sesión. No tienes que hacer nada hasta que llegue la entrega. Entonces ábrela en GitHub, mira el cambio en la pestaña «Files changed» y pulsa «Submit review» → «Approve», o «Request changes» con un comentario. Integrarla le toca al responsable.
 
 Mientras tanto no puedes empezar otra tarea en esa parte. Si la necesitas ya, dile a tu agente «libera la tarea 20», con el número de la corrección: la parte queda libre, y lo que esa persona había hecho se archiva.
 
@@ -300,6 +300,13 @@ aucove no puede leer el formulario de la tarea, casi siempre porque su texto rep
 <summary>La entrega no compila el PDF en tu computadora porque falta Perl</summary>
 
 En Windows con MiKTeX, `latexmk` necesita Perl, que MiKTeX no trae. Con `compile_on_submit: if_available` en `project.yaml`, la entrega se salta entonces la compilación en tu computadora (el check `local-build` queda en `skip`); si se detiene en `local-build` diciendo que MiKTeX no encuentra Perl, lo que ya hizo queda guardado y retoma desde ahí. El CI compila el PDF de todos modos. Para compilar también en tu computadora, instala [Strawberry Perl](https://strawberryperl.com/) en una terminal abierta desde el menú Inicio, con `winget install --id StrawberryPerl.StrawberryPerl -e`, y reinicia la app de tu agente, que solo ve lo que se instaló antes de abrirla. Si no quieres compilar en tu computadora, entrega desde tu terminal con `aucove submit --no-compile`.
+
+</details>
+
+<details>
+<summary>En un repo público, los checks de las entregas no llegan, y en Actions dice «Startup failure»</summary>
+
+Desde el 2 de diciembre de 2026, GitHub bloquea en los repos públicos el evento que usan los checks de aucove, salvo que el repo lo permita con una política. Sin ellos no se puede integrar nada. `aucove init` crea esa política: si el proyecto es anterior, el responsable actualiza aucove y vuelve a correr `aucove init`. Las entregas que ya estaban abiertas se validan con el siguiente cambio, o al cerrar y volver a abrir su PR.
 
 </details>
 

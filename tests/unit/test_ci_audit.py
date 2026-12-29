@@ -255,6 +255,39 @@ def test_a_new_base_has_nothing_to_audit(w: World) -> None:
     assert len(w.forge.calls) == 0
 
 
+def test_the_push_of_init_has_nothing_to_audit(w: World) -> None:
+    """REQ-CI-65: el proyecto salió de la plantilla, y el commit anterior todavía tiene su repo de ejemplo."""
+    project = (w.repo.path / "project.yaml").read_text(encoding="utf-8")
+    template = w.repo.commit("La plantilla", files={"project.yaml": project.replace(
+        "repo: example-org/demo", "repo: example-org/aucove-template")})
+    setup = w.repo.commit("Configura el proyecto con init", files={"project.yaml": project})
+    w.env["GITHUB_REPOSITORY"] = "example-org/demo"
+    assert run_all(w, template, setup) == (0, [])
+    assert len(w.forge.calls) == 0
+    direct = w.repo.commit("Un push directo", files={"otro.md": "x\n"})
+    assert run(w, setup, direct)[1] == [f"merge_audit=direct_push sha={direct} pr=-"]  # lo demás, sí
+
+
+def test_the_audit_uses_the_repository_of_the_run(w: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """El repo se renombró: la política todavía dice el nombre anterior."""
+    from aucove.ops import context
+
+    asked: list[str | None] = []
+
+    def factory(ctx: OpContext) -> FakeForge:
+        asked.append(ctx.forge_target().repo)
+        return w.forge.as_user(CI_LOGIN)
+
+    monkeypatch.setattr(context, "context_factory", factory)
+    sha = squash(w, {"sections/methods/x.tex": "% x\n"})
+    for env, expected in (({"GITHUB_REPOSITORY": "example-org/otro-nombre"}, "example-org/otro-nombre"), ({}, "example-org/demo")):
+        inv = Invocation(root=str(w.repo.path), lang=None, json=False, dry_run=False, surface="ci",
+                         env={**w.env, **env}, cwd=str(w.repo.path))
+        ctx = OpContext(inv)
+        assert COMMAND.main(parse(["--before", w.base_sha, "--after", sha, "--forced", "false"]), ctx, io.StringIO()) == 0
+        assert asked.pop() == expected
+
+
 def test_without_a_valid_policy_it_fails(w: World) -> None:
     """Un commit sin historia y con un roles.yaml inválido: sin versión válida (REQ-PERM-4)."""
     broken = w.repo.commit("rota", files={"roles.yaml": "version: 1\npeople: 3\n"})

@@ -10,6 +10,8 @@ dos comparan contra lo mismo.
   ``settings_changes``.
 - Acciones de los workflows y la política de Actions (§4.3, REQ-PERM-56):
   ``template_actions`` y ``actions_restriction``.
+- La política de eventos de los repositorios públicos (§4.3, REQ-PERM-63): ``EVENT_POLICY``,
+  ``restricted_events`` y ``same_policy``.
 - Etiquetas (§4.5): ``LABELS`` y ``labels_for``.
 - Rulesets (§4.7 y §4.7b; REQ-PERM-59 con ``mode: individual``): ``base_ruleset``,
   ``task_ruleset``, ``workflows_ruleset``, ``covers`` y ``missing_rules`` (sobre las reglas
@@ -28,15 +30,18 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from .. import _meta
+from ..config.yamlload import load_yaml
 from ..domain.checks import GITHUB_ACTIONS_APP_ID
 from ..forge.base import REPO_SETTINGS, ActionsPolicy, Label, rules_summary
+from .rules.ci_policy import PRT_WORKFLOWS, workflow_events
 
 if TYPE_CHECKING:
-    from ..forge.base import BaseRules, Capabilities
+    from ..forge.base import BaseRules, Capabilities, EventPolicy
     from ..i18n import Translator
 
 __all__ = [
     "BASE_RULESET",
+    "EVENT_POLICY",
     "EVIDENCE_ENVIRONMENT",
     "EVIDENCE_SECRET",
     "LABELS",
@@ -51,6 +56,8 @@ __all__ = [
     "environments_available",
     "labels_for",
     "missing_rules",
+    "restricted_events",
+    "same_policy",
     "settings_changes",
     "task_ruleset",
     "template_actions",
@@ -60,6 +67,7 @@ __all__ = [
 BASE_RULESET = f"{_meta.NAME}-base"
 TASK_RULESET = f"{_meta.NAME}-task-branches"
 WORKFLOWS_RULESET = f"{_meta.NAME}-workflows"
+EVENT_POLICY = f"{_meta.NAME}-events"  # 06 §4.3 (REQ-PERM-63)
 # 06 §4.3b (00-marco D-72): el environment de la firma del proyecto y el secreto con la llave privada.
 EVIDENCE_ENVIRONMENT = f"{_meta.NAME}-evidence"
 EVIDENCE_SECRET = f"{_meta.ENV_PREFIX}EVIDENCE_KEY"
@@ -148,6 +156,30 @@ def template_actions(files: Mapping[str, bytes]) -> list[str]:
             if match is not None and not match.group(1).startswith(("./", "docker://")):
                 found.add(match.group(1))
     return sorted(found)
+
+
+def restricted_events(files: Mapping[str, bytes]) -> tuple[list[str], list[str]]:
+    """Los workflows que usan ``pull_request_target`` y todos los eventos de esos archivos (REQ-PERM-63).
+
+    GitHub bloquea ese evento en los repositorios públicos si una política no lo permite, y la política es
+    una lista de permitidos: para esos archivos tiene que llevar también los demás que usan. Solo cuentan los
+    que SB06 admite (10-seguridad §6.4): a otro workflow del proyecto no se le abre ese evento.
+    """
+    paths: list[str] = []
+    events: set[str] = set()
+    for rel in sorted(PRT_WORKFLOWS & files.keys()):
+        doc, _problems = load_yaml(files[rel], file=rel)
+        found = workflow_events(doc) if isinstance(doc, Mapping) else set()
+        if "pull_request_target" in found:
+            paths.append(rel)
+            events |= found
+    return paths, sorted(events)
+
+
+def same_policy(current: EventPolicy | None, workflows: Sequence[str], events: Sequence[str]) -> bool:
+    """La política ya es la que aplica ``init``: activa, con esos archivos y esos eventos."""
+    return (current is not None and current.enforcement == "active"
+            and set(current.workflows) == set(workflows) and set(current.events) == set(events))
 
 
 def _allowed(policy: ActionsPolicy, use: str) -> bool:

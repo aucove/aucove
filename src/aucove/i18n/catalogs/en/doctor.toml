@@ -157,6 +157,7 @@ warn_ruleset_differs = "The rules of the `{ruleset}` ruleset are not the ones `i
 warn_bypass = "The `{ruleset}` ruleset has bypass actors that do not belong there: with a deputy or in individual use it has none, and without a deputy, only the lead for PRs."
 warn_task_ruleset = "The `{ruleset}` ruleset is missing or is not the one `init` applies: task branches are not protected against force pushes."
 warn_workflows_ruleset = "The `{ruleset}` ruleset is missing or not active: anyone with write access could change the workflows."
+warn_events = "GitHub blocked the last validation of a PR: in public repositories, its workflows need a policy that allows `pull_request_target`. If it already exists, this warning goes away with the next validation."
 fix_init = "The lead runs `{name} init` again."
 fix_unknown = "An owner of the organization can see the plan: ask them to run `{name} doctor`."
 

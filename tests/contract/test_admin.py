@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 The aucove Authors
 # SPDX-License-Identifier: Apache-2.0
-"""``ForgeAdmin`` (08-forja §2.2; 00-marco D-62): CT-ADM-01 a CT-ADM-04 con el falso.
+"""``ForgeAdmin`` (08-forja §2.2; 00-marco D-62): CT-ADM-01 a CT-ADM-05 con el falso.
 
 Las escrituras de configuración están fuera del adaptador normal (REQ-FORGE-3) y solo las
 hace ``init`` con el token de administración. El caso real necesita un token con
@@ -186,3 +186,27 @@ def test_the_adapter_has_no_configuration_writes(fake: FakeForge) -> None:
     """REQ-FORGE-3: el adaptador normal no cambia la configuración del repositorio."""
     adapter: ForgeAdapter = fake
     assert not hasattr(adapter, "upsert_ruleset") and not hasattr(adapter, "update_repo_settings")
+
+
+def test_ct_adm_05_event_policy(fake: FakeForge) -> None:
+    """06 REQ-PERM-63: una sola política por nombre, activa, con sus archivos y sus eventos."""
+    admin = fake.admin("admin-token")
+    assert admin.event_policy("aucove-events") is None
+    first = admin.upsert_event_policy("aucove-events", workflows=["a.yml"], events=["push"])
+    again = admin.upsert_event_policy("aucove-events", workflows=["a.yml", "b.yml"], events=["pull_request_target", "push"])
+    assert first == again
+    info = FakeForge.from_state(fake.to_state()).admin("admin-token").event_policy("aucove-events")  # se guarda
+    assert info is not None and (info.id, info.enforcement) == (first, "active")
+    assert (info.workflows, info.events) == (("a.yml", "b.yml"), ("pull_request_target", "push"))
+    assert admin.event_policy("otra") is None
+
+
+def test_ct_adm_05_without_permission_or_without_the_endpoint(fake: FakeForge) -> None:
+    fake.seed_admin_token("researcher-token", RESEARCHER_A)
+    with pytest.raises(ForgePermissionError):
+        fake.admin("researcher-token").upsert_event_policy("x", workflows=["a.yml"], events=["push"])
+    fake.seed_admin(event_policies=None)
+    for call in (lambda: fake.admin("admin-token").event_policy("x"),
+                 lambda: fake.admin("admin-token").upsert_event_policy("x", workflows=["a.yml"], events=["push"])):
+        with pytest.raises(ForgeUnsupported):
+            call()

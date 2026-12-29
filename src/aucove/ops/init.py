@@ -104,6 +104,7 @@ from .init_files import (
 )
 from .protections import (
     BASE_RULESET,
+    EVENT_POLICY,
     EVIDENCE_ENVIRONMENT,
     EVIDENCE_SECRET,
     LABELS,
@@ -117,6 +118,8 @@ from .protections import (
     environments_available,
     labels_for,
     missing_rules,
+    restricted_events,
+    same_policy,
     settings_changes,
     task_ruleset,
     template_actions,
@@ -640,12 +643,12 @@ def _configure(ctx: OpContext, start: _Start, current: Any, forge: ForgeAdapter,
     write = _Writer()
     sign_commits(ctx, git, roles, ident.login, lambda: ident.id)
     # con --repo, plan.changes ya es todo el árbol: los workflows de la plantilla que init borra no cuentan
-    uses = template_actions(_workflows(read, () if fresh is not None else start.paths, plan.changes))
+    workflows = _workflows(read, () if fresh is not None else start.paths, plan.changes)
     steps.run("repo_settings", lambda: _repo_settings(st, admin, caps, write))
-    steps.run("actions", lambda: (_actions(st, admin, caps, uses, write),
+    steps.run("actions", lambda: (_actions(st, admin, caps, workflows, write),
                                    _evidence_environment(st, admin, caps, base, plan.project.evidence_signing.mode,
                                                          write)))
-    steps.run("collaborators", lambda: _collaborators(st, admin, roles, ident.login, write))
+    steps.run("collaborators", lambda: _collaborators(st, admin, caps, roles, ident.login, write))
     steps.run("labels", lambda: _labels(st, forge, write))
     pushed = False
     if fresh is not None:
@@ -874,9 +877,10 @@ def _repo_settings(st: _Run, admin: ForgeAdmin, caps: Capabilities, write: _Writ
         st.protection("repo_settings", "unchanged")
 
 
-def _actions(st: _Run, admin: ForgeAdmin, caps: Capabilities, uses: Sequence[str], write: _Writer) -> None:
+def _actions(st: _Run, admin: ForgeAdmin, caps: Capabilities, workflows: Mapping[str, bytes], write: _Writer) -> None:
     """06 §4.3: la política (REQ-PERM-56), SHA fijado (REQ-PERM-51), el token de los workflows
-    (REQ-PERM-27), la retención (REQ-PERM-57) y, en repos públicos, ``pull_request_target``."""
+    (REQ-PERM-27), la retención (REQ-PERM-57) y, en repos públicos, los eventos (REQ-PERM-63)."""
+    uses = template_actions(workflows)
     repo_policy = admin.actions_policy("repo")
     org_policy = admin.actions_policy("org")
     restriction = actions_restriction(org_policy, repo_policy, uses, org_owned=caps.owner_type == "Organization")
@@ -911,9 +915,28 @@ def _actions(st: _Run, admin: ForgeAdmin, caps: Capabilities, uses: Sequence[str
             st.pending.append(st.lang("init.pending.retention", days=target))
         else:
             st.protection("retention", "applied", str(target))
-    if caps.visibility == "public":  # 06 §4.3: el endpoint lo fija una prueba de contrato de 08
+    if caps.visibility == "public":
+        _event_policy(st, admin, workflows, write)
+
+
+def _event_policy(st: _Run, admin: ForgeAdmin, workflows: Mapping[str, bytes], write: _Writer) -> None:
+    """REQ-PERM-63: GitHub bloquea ``pull_request_target`` en los repositorios públicos si una política no
+    lo permite, y sin él no corren los checks requeridos. La política es solo para los workflows que lo usan.
+    Si la forja no la admite, queda en ``pending_steps``, con lo que hay que crear en la web."""
+    paths, events = restricted_events(workflows)
+    if not paths:
+        return
+    try:
+        if same_policy(admin.event_policy(EVENT_POLICY), paths, events):
+            st.protection("pull_request_target", "unchanged", EVENT_POLICY)
+            return
+        write(lambda: admin.upsert_event_policy(EVENT_POLICY, workflows=paths, events=events))
+    except (ForgeUnsupported, ForgeValidationError):
         st.protection("pull_request_target", "skipped")
-        st.pending.append(st.lang("init.pending.pull_request_target"))
+        st.pending.append(st.lang("init.pending.pull_request_target", name=EVENT_POLICY,
+                                  workflows=", ".join(f"`{p}`" for p in paths), events=", ".join(f"`{e}`" for e in events)))
+    else:
+        st.protection("pull_request_target", "applied", EVENT_POLICY)
 
 
 def _evidence_environment(st: _Run, admin: ForgeAdmin, caps: Capabilities, base: str, mode: str,
@@ -950,7 +973,7 @@ def _evidence_environment(st: _Run, admin: ForgeAdmin, caps: Capabilities, base:
                                       environment=EVIDENCE_ENVIRONMENT))
 
 
-def _collaborators(st: _Run, admin: ForgeAdmin, roles: Roles, lead: str, write: _Writer) -> None:
+def _collaborators(st: _Run, admin: ForgeAdmin, caps: Capabilities, roles: Roles, lead: str, write: _Writer) -> None:
     """06 §4.4: escritura directa para cada persona activa (REQ-PERM-28); nunca quita a nadie (REQ-PERM-29)."""
     for person in roles.people:
         if not person.active or same_login(person.login, lead):
@@ -962,7 +985,9 @@ def _collaborators(st: _Run, admin: ForgeAdmin, roles: Roles, lead: str, write: 
         result = write(lambda login=person.login: admin.add_collaborator(login, "push"))
         st.protection(f"collaborator:{person.login}", "applied", result)
         if result == "invited":
-            st.pending.append(st.lang("init.pending.invited", login=person.login))
+            personal = caps.owner_type != "Organization"  # una cuenta personal no tiene organización a la que invitar
+            st.pending.append(st.lang("init.pending.invited_personal" if personal else "init.pending.invited",
+                                      login=person.login))
     outside = admin.outside_collaborators()
     logins = sorted(p.login for p in roles.people if any(same_login(p.login, o) for o in outside))
     if logins:  # 06 REQ-PERM-55

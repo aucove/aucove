@@ -159,7 +159,7 @@ En cada tabla, la columna "¿Bloquea?" da el motivo en una línea.
 
 | PA | IDs (capítulo) | Pregunta | ¿Bloquea? | Decide | Recomendación |
 |---|---|---|---|---|---|
-| PA-85 | Q-CI-12 (09) | ¿Qué hacer si GitHub endurece más `pull_request_target`? | No: es un riesgo futuro con plan B (`workflow_run`) | Equipo técnico | Vigilar el changelog de GitHub. El plan B exige rehacer 09 §5.2, y los checks de `workflow_run` no cuentan como requeridos. |
+| PA-85 | Q-CI-12 (09) | ¿Qué hacer si GitHub endurece más `pull_request_target`? | No: es un riesgo futuro con plan B (`workflow_run`) | Equipo técnico | Vigilar el changelog de GitHub. Desde el 2/12/2026 ya lo bloquea en los repos públicos, y `init` crea la política que lo permite (06-permisos REQ-PERM-63). El plan B exige rehacer 09 §5.2, y los checks de `workflow_run` no cuentan como requeridos. |
 | PA-86 | Q-CI-3 (09) | ¿Una lista de bots admitidos (Dependabot) solo para `.github/workflows/**`, o los reemplaza el responsable? | No: el responsable puede actualizar los SHA | Usuario | No hay lista en v0.1: el responsable aplica las actualizaciones en una tarea propia. |
 | PA-87 | Q-SEC-1 (10) | ¿Un preprocesador de PDFs que detecte texto invisible antes de que el agente los lea? | No: es para una versión posterior | Equipo técnico | Candidato para v0.2. |
 | PA-88 | Q-SEC-3 (10) | ¿Un escáner de datos personales como `warning` en CI, con listas por país? | No: es para una versión posterior | Usuario | Candidato para v0.2, empezando por correos y teléfonos. |
