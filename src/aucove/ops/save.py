@@ -74,6 +74,7 @@ from .gitwork import (
     merge,
     push_error,
     push_task,
+    sign_commits,
     write_dropped,
 )
 from .fit import envelope_size
@@ -222,25 +223,34 @@ def is_staff(snap: BaseSnapshot, login: str) -> bool:
     return same_login(login, roles.lead) or (roles.deputy is not None and same_login(login, roles.deputy))
 
 
-def whoami(ctx: OpContext, snap: BaseSnapshot) -> str:
-    """Login del actor: la identidad en caché o, sin ella, la del adaptador (08 §6.2).
-
-    Se evalúa con la grafía de ``people[].login`` si la cuenta es una persona del proyecto.
-    """
+def account(ctx: OpContext) -> tuple[str, int | None]:
+    """Login e id de la cuenta: la identidad en caché o, sin ella, la del adaptador (08 §6.2)."""
     ident = ctx.store().identity(token_fp=None)
     if ident is not None:
-        login, forge_id = ident.login, ident.id
-    else:
-        try:
-            found = ctx.forge().identity()
-        except ForgeError as exc:
-            raise OpError("E_AUTH_NOT_AUTHENTICATED", details={"kind": exc.kind}) from exc
-        login, forge_id = found.login, found.id
+        return ident.login, ident.id
+    try:
+        found = ctx.forge().identity()
+    except ForgeError as exc:
+        raise OpError("E_AUTH_NOT_AUTHENTICATED", details={"kind": exc.kind}) from exc
+    return found.login, found.id
+
+
+def whoami(ctx: OpContext, snap: BaseSnapshot) -> str:
+    """Login del actor, con la grafía de ``people[].login`` si la cuenta es una persona del proyecto."""
+    login, forge_id = account(ctx)
     return snap.roles.identify(login, forge_id).login or login
 
 
+def sign(ctx: OpContext, git: Git, snap: BaseSnapshot, me: str) -> None:
+    """Los commits de la operación quedan a nombre de ``me``, aunque git use otra cuenta (REQ-TRACE-95)."""
+    sign_commits(ctx, git, snap.roles, me, lambda: account(ctx)[1])
+
+
 def resolve_work(ctx: OpContext, git: Git, snap: BaseSnapshot, *, me: str | None = None) -> Work:
-    """La tarea de la rama actual y su reclamo (06 §2.1; REQ-TASK-32 con la caché)."""
+    """La tarea de la rama actual y su reclamo (06 §2.1; REQ-TASK-32 con la caché).
+
+    Los commits que haga después la operación quedan a nombre del actor (REQ-TRACE-95).
+    """
     store = ctx.store()
     local = git.current_branch()
     number = current_task(ctx, git, store) if local is not None else None
@@ -252,6 +262,7 @@ def resolve_work(ctx: OpContext, git: Git, snap: BaseSnapshot, *, me: str | None
     actor = me if me is not None else whoami(ctx, snap)
     if cached.claimant is None or not same_login(cached.claimant, actor):
         raise OpError("E_CLAIM_NOT_HELD", details={"task": number, "reason": "not_owner"})
+    sign(ctx, git, snap, actor)
     return Work(number, task_branch(number), local, actor, cached.state, cached.sections, is_staff(snap, actor))
 
 
@@ -528,6 +539,7 @@ def save_and_push(ctx: OpContext, git: Git, snap: BaseSnapshot, work: Work, t: T
     """
     if merge_in_progress(ctx):
         raise OpError("E_STATE_MERGE_IN_PROGRESS")
+    sign(ctx, git, snap, work.me)  # release arma su Work sin resolve_work
     found = scope_check(ctx, git, snap, work, [])
     trace = commit_trace(ctx, ai_use=None, ai_tool=None, ai_model=None)
     warnings.extend(trace_warnings(trace, t))

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from ..domain.findings import Finding, has_errors
-from ..domain.text import orcid_ok, same_login, sha12_canonical
+from ..domain.text import noreply_account, orcid_ok, same_login, sha12_canonical
 from ..i18n import Translator
 from .schemas import validate
 from .yamlload import SYNTAX_CODE, config_finding, default_t, line_for, load_with_lines
@@ -116,6 +116,29 @@ class Roles:
     def section_owner(self) -> dict[str, str]:
         """``id`` de sección -> login del dueño con la grafía de ``people``."""
         return {s.id: s.owner for s in self.sections}
+
+
+def other_account(email: str | None, *, login: str, forge_id: int | None = None, roles: Roles | None = None) -> str | None:
+    """La cuenta que firma con ``email``, si se sabe que no es la de ``login`` (11-trazabilidad REQ-TRACE-95).
+
+    Una dirección noreply de GitHub dice de quién es: decide el ``id`` si los dos lados lo tienen y, si no,
+    el login. Otro correo solo se reconoce si es el ``people[].email`` de otra persona. ``None`` si es de
+    ``login`` o si no se sabe.
+    """
+    if not isinstance(email, str) or not email.strip():
+        return None
+    value = email.strip().casefold()
+    me = roles.person(login) if roles is not None else None
+    if me is not None and me.email and me.email.casefold() == value:
+        return None
+    found = noreply_account(email)
+    if found is not None:
+        number, name = found
+        mine = (me.forge_id if me is not None else None) or forge_id
+        same = number == mine if number is not None and mine is not None else same_login(name, login)
+        return None if same else name
+    others = roles.people if roles is not None else ()
+    return next((p.login for p in others if p.email and p.email.casefold() == value), None)
 
 
 def mode_problems(roles: Roles, mode: str) -> list[tuple[str, Literal["people", "deputy"]]]:

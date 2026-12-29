@@ -226,7 +226,7 @@ En los repositorios de proyecto, `Signed-off-by` **no** es el DCO. Significa que
 > **en:** I declare that I have personally reviewed the content of this submission, including any parts produced with AI assistance; that the AI-use declaration is accurate and complete; and that I take responsibility for this content before the project team.
 
 - **REQ-TRACE-22:** `submit` DEBE escribir `Signed-off-by` solo si la persona confirmó `attest-v1` por uno de tres canales: TTY, la opción `--sign-off` o `sign_off: true` en la llamada MCP. Si no hay confirmación, DEBE fallar con `E_VALIDATION_SIGNOFF_MISSING`.
-- **REQ-TRACE-72:** `E_VALIDATION_AI_USE_UNDECLARED`, `E_VALIDATION_AI_USE_CONFLICT`, `E_VALIDATION_SIGNOFF_MISSING` y `E_VALIDATION_ASSISTED_BY_MISSING` son errores de operación de `submit` (05-operaciones §12.1); `E_VALIDATION_TRAILER_*`, `E_VALIDATION_SIGNOFF_MISMATCH` y `E_VALIDATION_TRACE_MISMATCH` son códigos de hallazgo del check `traceability`.
+- **REQ-TRACE-72:** `E_VALIDATION_AI_USE_UNDECLARED`, `E_VALIDATION_AI_USE_CONFLICT`, `E_VALIDATION_SIGNOFF_MISSING` y `E_VALIDATION_ASSISTED_BY_MISSING` son errores de operación de `submit` (05-operaciones §12.1); `E_VALIDATION_TRAILER_*`, `E_VALIDATION_SIGNOFF_MISMATCH`, `E_VALIDATION_TRACE_MISMATCH` y `E_VALIDATION_COMMIT_AUTHOR` son códigos de hallazgo del check `traceability`.
 - **REQ-TRACE-23:** Los skills de entrega DEBEN mostrar a la persona el texto `attest-v1` en su idioma y pedirle una confirmación explícita antes de llamar a `submit_task` con `sign_off: true`. La descripción de `submit_task` (05-operaciones REQ-OPS-56) DEBE incluir el texto completo en el idioma de la sesión, para el agente que trabaja sin esos skills.
 - **REQ-TRACE-24:** En `Signed-off-by`, el nombre DEBE salir de `people[].name` y el correo de `people[].email` de `roles.yaml` de la base (entrada del dueño del reclamo); si no hay `email`, el núcleo DEBE usar `<id>+<login>@users.noreply.github.com` con `<id>` = `people[].forge_id` o, si falta, el `id` de `GET /user`. El núcleo NO DEBE tomar el nombre ni el correo de `git config`.
 - **REQ-TRACE-25:** El objeto `trace` DEBE registrar el canal de la confirmación: `tty`, `cli-flag` o `mcp`.
@@ -254,7 +254,9 @@ Comportamiento de git, verificado en su documentación y probado con git 2.54: e
 
 Comportamiento de GitHub, no documentado y medido el 23/12/2026 en PR de dos repositorios públicos: al usar la descripción del PR como mensaje del squash, parte a 72 columnas las líneas más largas, salvo las de un bloque de código. Corta en el último espacio que cabe, cuenta caracteres y no agrega sangría. Un `Signed-off-by` con nombre y correo *noreply* suele pasar de 72, y su correo queda solo en la línea siguiente.
 
-- **REQ-TRACE-30:** El analizador del núcleo DEBE tomar como bloque de trailers el último párrafo del mensaje. Si ese párrafo solo contiene `Co-authored-by` o `Claude-Session` y el párrafo anterior está formado solo por trailers, DEBE unir ambos. Antes DEBE unir los trailers que GitHub partió: una línea continúa la anterior, de 72 columnas o menos, si su primera palabra no cabía en ella y si no es un trailer o el trailer anterior quedó sin valor.
+Si el PR tiene commits de otras cuentas además de la de su autor, GitHub agrega al final del mensaje, en párrafos aparte, la línea `---------` y un `Co-authored-by` por cada una, sin partirlos (medido el 29/12/2026 en un PR de un repositorio público). Pasa en todo traspaso, porque la rama conserva los commits de quien tenía la tarea.
+
+- **REQ-TRACE-30:** El analizador del núcleo DEBE tomar como bloque de trailers el último párrafo del mensaje. Si ese párrafo solo contiene `Co-authored-by` o `Claude-Session` y el párrafo anterior está formado solo por trailers, DEBE unir ambos; entre los dos DEBE saltar un párrafo que sea solo una línea de guiones, la que pone GitHub. Antes DEBE unir los trailers que GitHub partió: una línea continúa la anterior, de 72 columnas o menos, si su primera palabra no cabía en ella y si no es un trailer o el trailer anterior quedó sin valor.
 - **REQ-TRACE-31:** El analizador DEBE comparar claves sin distinguir mayúsculas, ignorar claves desconocidas y no tratar `---` como separador. Si usa `git interpret-trailers`, DEBE pasar `--no-divider`. El analizador DEBE normalizar `\r\n` a `\n` antes de extraer trailers.
 - **REQ-TRACE-32:** `validate_trailers(message, context)` DEBE implementar los tres contextos y los errores de la tabla siguiente.
 
@@ -299,6 +301,13 @@ Assisted-by: other:unknown
 Signed-off-by: Ana Pérez <12345+ana-perez@users.noreply.github.com>
 ```
 
+### 2.12 A nombre de quién quedan los commits
+
+GitHub acredita en el squash a cada autor de commit del PR (§3.1), y sabe quién es por el correo del commit. Con dos cuentas, o en una computadora compartida, git puede tener configurada la de otra persona: quedaría como coautora de algo que no hizo, y la historia no se reescribe.
+
+- **REQ-TRACE-95:** Si git firmaría con otra cuenta, los commits que hace el núcleo (los de `save` y de las demás operaciones, sus fusiones y el de `init`) DEBEN quedar a nombre de la cuenta autenticada, como autora y como committer, con el nombre y el correo de REQ-TRACE-24. La operación DEBE avisar con `W_AUTH_COMMIT_AUTHOR`, que da el comando para corregirlo, y NO DEBE cambiar `git config`. Un correo es de otra cuenta si es una dirección *noreply* con otro `id` o, cuando falta un `id` para comparar, con otro login; o si es el `people[].email` de otra persona de `roles.yaml`. De otro correo no se sabe de quién es, y se respeta: `doctor` avisa si no es una dirección *noreply* (00-marco D-44).
+- **REQ-TRACE-96:** `traceability` DEBE dar un aviso `E_VALIDATION_COMMIT_AUTHOR` por cada cuenta, distinta de la del autor del PR, que figure como autora de algún commit de la rama, también de los que la regla exime (09-ci §4.1). No bloquea, porque en un traspaso es lo correcto. Si esa persona no hizo nada del cambio, quien integra DEBERÍA borrar su línea `Co-authored-by` del mensaje de squash.
+
 ## 3. Supervivencia al merge
 
 ### 3.1 Decisión: squash con el cuerpo del PR como mensaje
@@ -309,10 +318,10 @@ Signed-off-by: Ana Pérez <12345+ana-perez@users.noreply.github.com>
 | Rebase | Conserva los commits. | Reescribe los SHA. No hay un lugar para el bloque ni para el `Signed-off-by` de la entrega. |
 | **Squash, título `PR_TITLE`, mensaje `PR_BODY`** | Un commit por tarea (D-12). El mensaje lo compone el núcleo de forma determinista y lleva el título con `(#<pr>)`, el bloque y los trailers. | **Elegida.** GitHub recomienda squash para ramas de vida corta, como `task/<n>`. La pérdida de granularidad se compensa con la nota de sesión y con `GET /repos/{owner}/{repo}/pulls/{pull_number}/commits`, que lista hasta 250 commits. |
 
-Con squash, GitHub propone un mensaje por defecto que quien integra puede editar, y acredita como coautor a cada autor de commit del PR. No documenta en qué posición agrega esos `Co-authored-by`; REQ-TRACE-30 tolera ambos casos (Q-TRACE-2).
+Con squash, GitHub propone un mensaje por defecto que quien integra puede editar, y acredita como coautor a cada autor de commit del PR. Los agrega al final, tras una línea de guiones (§2.10).
 
 - **REQ-TRACE-33:** La única estrategia de integración admitida DEBE ser squash, con título por defecto `PR_TITLE` y mensaje por defecto `PR_BODY`.
-- **REQ-TRACE-34:** Quien integra NO DEBE editar el párrafo de trailers en el diálogo de squash.
+- **REQ-TRACE-34:** Quien integra NO DEBE editar el párrafo de trailers en el diálogo de squash. Las líneas `Co-authored-by` que agrega GitHub no son parte de ese párrafo (REQ-TRACE-96).
 
 ### 3.2 Configuración que aplica `init`
 
@@ -909,6 +918,7 @@ Quedan para v0.2, como operaciones o automatismos del núcleo: `aucove evidence 
 | `allowed_signers` | archivo publicado por el grupo | Llaves para `ssh-keygen -Y verify` (§8.6, §8.10) |
 | `project`, `unknown`, `unsigned` | valores de `origin` | Origen de cada registro en `evidence verify` (§8.10) |
 | REQ-TRACE-74 a REQ-TRACE-94 | requisitos | §6.4 (REQ-TRACE-74) y §8 (REQ-TRACE-75 a REQ-TRACE-94) |
+| REQ-TRACE-95 y REQ-TRACE-96 | requisitos | §2.12 |
 
 ## 10. Supuestos sobre otros capítulos
 
@@ -921,12 +931,12 @@ Quedan para v0.2, como operaciones o automatismos del núcleo: `aucove evidence 
 - **S-7 (09-ci):** El check `traceability` implementa REQ-TRACE-40, y el job posterior al push `aucove/base-audit` implementa REQ-TRACE-41. Ninguno escribe en la base.
 - **S-8 (02-convencion):** Define las rutas de `code` y `data` para `REUSE.toml`, clasifica `LICENSE`, `LICENSES/**` y `REUSE.toml` como `lead`, y reserva `records/approvals/` como `lead` en la convención 0.1 (02-convencion §13).
 - **S-9 (04-tareas):** Si `update` integra la base, lo hace con un commit de merge o con rebase. Los commits de merge y los commits vacíos (como el de `claim`) quedan fuera de la agregación.
-- **S-10 (12-mvp):** Las pruebas cubren el analizador (incluidos `---` y un párrafo final de `Co-authored-by`), la agregación y un squash real en GitHub para confirmar (a) dónde agrega los `Co-authored-by` (Q-TRACE-2), (b) que `<!-- aucove:pr-meta-begin v1 -->` y `<!-- aucove:pr-meta-end v1 -->` llegan intactos al mensaje, (c) si el mensaje contiene `\r\n` y (d) que un bloque partido a 72 columnas se lee entero (REQ-TRACE-30).
+- **S-10 (12-mvp):** Las pruebas cubren el analizador (incluidos `---` y un párrafo final de `Co-authored-by`), la agregación y un squash real en GitHub para confirmar (a) dónde agrega los `Co-authored-by` (medido el 29/12/2026, §2.10), (b) que `<!-- aucove:pr-meta-begin v1 -->` y `<!-- aucove:pr-meta-end v1 -->` llegan intactos al mensaje, (c) si el mensaje contiene `\r\n` y (d) que un bloque partido a 72 columnas se lee entero (REQ-TRACE-30).
 
 ## 11. Preguntas abiertas
 
 - **Q-TRACE-1:** La confirmación de `attest-v1` por MCP la transmite el agente. ¿Basta en v0.1, o conviene una confirmación solo humana (por ejemplo, que la persona marque el PR como listo en la web)?
-- **Q-TRACE-2:** ¿Dónde agrega GitHub los `Co-authored-by` en un squash con `PR_BODY`, y copia también los `Co-Authored-By` que traen los mensajes de los commits? No está documentado. Se tolera con REQ-TRACE-30 y se prueba en el piloto.
+- **Q-TRACE-2:** En un squash con `PR_BODY`, ¿copia GitHub también los `Co-Authored-By` que traen los mensajes de los commits? No está documentado. Se tolera con REQ-TRACE-30 y se prueba en el piloto. Dónde agrega los de los autores de commits ya se midió (§2.10).
 - **Q-TRACE-3:** GitHub no descarta las aprobaciones cuando se edita el cuerpo del PR. ¿Debe `traceability` exigir que el bloque no cambie después de la última aprobación?
 - **Q-TRACE-4:** ¿Se materializa el libro de aprobaciones ya en v0.1 (por ejemplo, con una exportación mensual) o basta la función pura y la operación reservada?
 - **Q-TRACE-5:** ¿Es correcta la licencia sugerida para `text` en repos privados (`LicenseRef-AllRightsReserved`)? Hay que validarla con la oficina jurídica de la institución del piloto.

@@ -9,6 +9,7 @@ Solo stdlib y sin E/S (REQ-ARCH-18).
 - ``same_login``: 08-forja §6.3 (REQ-FORGE-46); vive aquí para respetar las capas.
 - ``orcid_ok``: 03-esquemas §4.5 (REQ-SCHEMA-29), ISO/IEC 7064 MOD 11-2.
 - ``hide_tokens``: 10-seguridad REQ-SEC-31.
+- ``noreply_email`` y ``noreply_account``: la dirección noreply de GitHub (00-marco D-44).
 - ``sha12_canonical``: forma canónica única de D-35 (m).
 """
 
@@ -19,6 +20,8 @@ import unicodedata
 __all__ = [
     "ascii_slug",
     "hide_tokens",
+    "noreply_account",
+    "noreply_email",
     "orcid_ok",
     "same_login",
     "sha12_canonical",
@@ -46,6 +49,7 @@ _ORCID_DIGITS = re.compile(r"[0-9]{15}[0-9X]")
 _BOM = b"\xef\xbb\xbf"
 # Prefijos de los tokens de GitHub (08-forja §5.2) y el de los de renovación (ghr_).
 _TOKEN = re.compile(r"(?<![A-Za-z0-9])(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+")
+_NOREPLY = re.compile(r"(?:([1-9][0-9]*)\+)?([^\s@+]+)@users\.noreply\.github\.com", re.IGNORECASE)
 
 
 def hide_tokens(text: str) -> str:
@@ -84,6 +88,22 @@ def same_login(a: str | None, b: str | None) -> bool:
     if not isinstance(a, str) or not isinstance(b, str):
         return False
     return a.strip().casefold() == b.strip().casefold()  # los logins de GitHub son ASCII
+
+
+def noreply_email(login: str, uid: int | None) -> str:
+    """La dirección noreply de una cuenta de GitHub: ``<id>+<login>@users.noreply.github.com``."""
+    return f"{uid}+{login}@users.noreply.github.com" if uid else f"{login}@users.noreply.github.com"
+
+
+def noreply_account(email: str | None) -> tuple[int | None, str] | None:
+    """``(id, login)`` de una dirección noreply de GitHub; ``None`` si no lo es.
+
+    Las de cuentas anteriores a julio de 2017 no traen el id.
+    """
+    m = _NOREPLY.fullmatch(email.strip()) if isinstance(email, str) else None
+    if m is None:
+        return None
+    return int(m.group(1)) if m.group(1) else None, m.group(2)
 
 
 def orcid_ok(orcid: str) -> bool:

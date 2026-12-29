@@ -84,6 +84,10 @@ hint = "Debe llevar el nombre exacto de `people[].name` y el correo de `people[]
 message = "La traza no coincide: `{field}` del objeto `trace` difiere de {source}."
 hint = "No edites a mano el cuerpo del PR ni la nota de sesión; vuelve a entregar con `aucove submit`."
 
+[finding.E_VALIDATION_COMMIT_AUTHOR]
+message = "La cuenta @{account} figura como autora de {commits}, y el PR es de @{author}: al integrarlo, GitHub la agregará como coautora."
+hint = "Si esa persona hizo parte del cambio, por ejemplo en un traspaso, está bien. Si no, quien integre borra su línea `Co-authored-by` del mensaje que propone GitHub, y `aucove doctor` dice cómo corregir la cuenta de git para los siguientes."
+
 [finding.E_VALIDATION_PR_META_MISSING]
 message = "El cuerpo del PR no tiene el bloque legible por máquina (`pr-meta`)."
 hint = "Entrega con `aucove submit`, que escribe el cuerpo completo del PR."

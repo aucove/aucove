@@ -41,6 +41,22 @@ Everything works the same, except releasing a task, which is done from the termi
 
 </details>
 
+<details>
+<summary>You use two GitHub accounts, or a shared computer</summary>
+
+git usually has a single identity for the whole computer, and it may be that of your other account or of someone else. The commits that aucove makes are in your name anyway, because it uses the account of your token, and it tells you. So that the ones you make by hand are right too, run this in the project folder, with your name and your `noreply` address:
+
+```bash
+git config user.name "Your Name"
+git config user.email "<number>+<your-username>@users.noreply.github.com"
+```
+
+Without `--global`, they apply only to that project. `aucove doctor` gives you the second command already filled in.
+
+If a commit is already in the name of another account, validation points it out in the submission, and whoever merges it can delete that account's `Co-authored-by` line from the message.
+
+</details>
+
 ## With other people
 
 <details>

@@ -22,6 +22,8 @@ Los usan ``save``, ``update``, ``switch`` y ``release`` (05 §9.13 a §9.16):
   guarda como parche; REQ-TASK-48). Si quedan conflictos ``agent``, la fusión queda en curso.
 - ``push_task``: ``git push origin <rev>:refs/heads/task/<n>`` sin forzar (04 §11.3), con el
   resultado de ``--porcelain``; ``push_ref`` hace lo mismo con otra ref (la base, en ``init``).
+- ``sign_commits``: si git está configurado con otra cuenta, los commits de la operación quedan a nombre
+  de la persona que trabaja (11-trazabilidad REQ-TRACE-95); ``signer`` es su nombre y su correo.
 
 Los mensajes de git se piden en inglés (``LC_ALL=C``) solo donde se interpretan.
 """
@@ -31,23 +33,25 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from .. import _meta
+from ..config.roles import other_account
 from ..domain.paths import classify
-from ..domain.text import same_login
+from ..domain.text import noreply_email, same_login
 from ..forge.base import push_asks_to_verify_email
 from ..localstore.store import atomic_write, ensure_root
 from ..vcs.git import GitError, GitUnavailable
-from .context import env_flag, testing
+from .context import CommitAuthor, env_flag, testing
 from .result import OpError
 from .snapshot import claim_subject, task_branch
 
 if TYPE_CHECKING:
+    from ..config.roles import Roles
     from ..vcs.git import Git
     from .context import OpContext
 
@@ -69,6 +73,8 @@ __all__ = [
     "push_ref",
     "push_task",
     "remote_heads",
+    "sign_commits",
+    "signer",
     "unmerged_paths",
     "worktree_id",
     "write_dropped",
@@ -93,6 +99,43 @@ _AUTH = ("authentication failed", "permission denied", "invalid username or pass
 
 def _text(raw: bytes) -> str:
     return raw.decode("utf-8", "replace")
+
+
+# -- a nombre de quién -----------------------------------------------------------------------
+
+
+def signer(roles: Roles, me: str, forge_id: int | None) -> tuple[str, str]:
+    """Nombre y correo con los que firma el núcleo por ``me`` (REQ-TRACE-24): los de ``roles.yaml`` o, si
+    no declara correo, su dirección noreply. Nunca los de ``git config``."""
+    person = roles.person(me)
+    login = person.login if person is not None else me
+    name = (person.name if person is not None and person.name else login).replace("<", "").replace(">", "").strip()
+    if person is not None and person.email:
+        return name, person.email
+    return name, noreply_email(login, (person.forge_id if person is not None else None) or forge_id)
+
+
+def sign_commits(ctx: OpContext, git: Git, roles: Roles, me: str, account_id: Callable[[], int | None]) -> None:
+    """Si git firmaría con otra cuenta, los commits de la operación quedan a nombre de ``me`` (REQ-TRACE-95).
+
+    Pasa con dos cuentas en la misma computadora o en una compartida, y GitHub acredita como coautor del
+    squash a cada autor de commit del PR. No cambia ``git config``: la identidad va en el entorno de cada
+    commit, y ``registry`` agrega ``W_AUTH_COMMIT_AUTHOR`` si hubo alguno. ``account_id`` da el id de la
+    cuenta de ``me``, que solo hace falta si el correo no es el de su login (pudo cambiarlo).
+    """
+    try:
+        configured_email = git.author_email()
+    except (GitError, GitUnavailable):
+        return  # el commit dirá qué le falta a git
+    if other_account(configured_email, login=me, roles=roles) is None:
+        return
+    forge_id = account_id()
+    configured = other_account(configured_email, login=me, forge_id=forge_id, roles=roles)
+    if configured is None:
+        return
+    name, email = signer(roles, me, forge_id)
+    git.sign_as(name, email)
+    ctx.commit_author = CommitAuthor(me, email, configured, git)
 
 
 # -- remoto y base -------------------------------------------------------------------------

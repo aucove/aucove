@@ -56,7 +56,7 @@ from .board import copy_evidence, is_network_error, owner_and_sections, refresh
 from .comments import own_comment, rebuild
 from .coordinator import Target, build_package, common_tasks, trim_package
 from .fit import envelope_size
-from .gitwork import counts, merge
+from .gitwork import counts, merge, signer
 from .holds import busy_error
 from .prbody import hook_denials, render_body
 from .result import OpError, Result, WarningObj, make_warning, ok
@@ -171,17 +171,6 @@ def _channel(ctx: OpContext, sign_off: bool) -> str | None:
     if ctx.inv.attest_tty and ctx.inv.surface == "cli":
         return "tty"
     return None
-
-
-def _signer(snap: BaseSnapshot, me: str, forge_id: int | None) -> tuple[str, str]:
-    """Nombre y correo de ``Signed-off-by`` desde ``roles.yaml`` de la base (REQ-TRACE-24)."""
-    person = snap.roles.person(me)
-    login = person.login if person is not None else me
-    name = (person.name if person is not None and person.name else login).replace("<", "").replace(">", "").strip()
-    if person is not None and person.email:
-        return name, person.email
-    uid = (person.forge_id if person is not None and person.forge_id else None) or forge_id
-    return name, f"{uid}+{login}@users.noreply.github.com" if uid else f"{login}@users.noreply.github.com"
 
 
 @dataclass
@@ -475,7 +464,7 @@ def run(ctx: OpContext, *, summary: object = None, summary_file: object = None, 
     decisions = sorted(m.group(1) for ch in diff if ch.status.startswith(("A", "R", "C"))
                        for m in [_DECISION_FILE.fullmatch(ch.path)] if m)
     spec = ev.body.spec or {}
-    name, email = _signer(snap, pre.me, forge.identity().id)
+    name, email = signer(snap.roles, pre.me, forge.identity().id)
     at = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     trace_obj: dict[str, Any] = {
         "version": 1,

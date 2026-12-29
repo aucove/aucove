@@ -357,7 +357,7 @@ Leyenda:
 - **Check `generated_files` (00-marco D-74):** además de los archivos que esta versión no genera, con `mode: group` da `warn` al `lead` si falta `.github/workflows/owner-review.yml`, porque sin él nadie puede corregir la parte de otra persona. El `fix` son los pasos de 01-arquitectura §10.7.
 - **Check `mcp_config`:** `.mcp.json` contra SB04 (10-seguridad §6.4). Además, si existe `.codex/config.toml` y declara el servidor `aucove`, da `warn` si no le pasa, en `env_vars` o `env`, la variable de la que sale el token (01-arquitectura §10.3), o si no es TOML válido. El `fix` da la línea que falta, con el nombre de la variable y nunca su valor. Si no hay token, como al correr `doctor` desde el propio Codex, la variable que se espera es `GH_TOKEN`, y el `fix` de `identity` dice que quien ya lo guardó no tiene que crear otro. Si el token sale de `gh auth token`, no hay variable que pasar. La configuración personal de Codex (`~/.codex/config.toml`) no se revisa.
 - **Fuera de un proyecto:** el `fix` de `project_root` lleva a `init --repo <owner>/<repo> --dry-run`, que comprueba el token, el repo vacío y git sin escribir nada (00-marco D-73).
-- **Check `identity` (H3):** además de lo que ya revisa, da `warn` si `git config user.email` no es una dirección noreply de la forja, con el `fix` de la guía de alta (D-44).
+- **Check `identity` (H3):** además de lo que ya revisa, da `warn` si `git config user.email` no es una dirección noreply de la forja, con el `fix` de la guía de alta (D-44), o si es de otra cuenta (11-trazabilidad REQ-TRACE-95), con el `fix` de configurar la propia solo en el proyecto.
 - **Errores:** `E_CONFIG_DOCTOR_FAILED` si algún check da `fail`, con `data` completa.
 - **Sin red:** los checks de la forja quedan en `skip` y se agrega `W_NET_OFFLINE`.
 - **Deriva (H3; 00-marco D-65):** con las lecturas de configuración del adaptador (08-forja §2), `doctor` compara lo que aplica `init` (06-permisos REQ-PERM-39) y lo reparte así: `merge-settings`, los ajustes del repositorio de 06-permisos §4.2 (los de 11-trazabilidad §3.2 dan `fail`, REQ-TRACE-36; los demás, `warn`); `profile`, el perfil y los rulesets (REQ-PERM-21, REQ-PERM-32, REQ-PERM-52 y REQ-PERM-53); `membership`, la escritura de cada persona (REQ-PERM-28) y, con el `lead`, los colaboradores externos (REQ-PERM-55); `forge_reachable`, las etiquetas, el token de los workflows (REQ-PERM-27) y los ajustes de la organización (REQ-PERM-37; 10-seguridad REQ-SEC-71). Lo que el token no puede leer queda como desconocido, sin aviso.
@@ -960,6 +960,7 @@ En Claude Code, las herramientas se llaman `mcp__aucove__<tool>` y las reglas se
 | `W_AUTH_WORKFLOW_SCOPE` | El token tiene el alcance `workflow`: el agente puede modificar los workflows (08-forja REQ-FORGE-40) | `doctor`, ops F |
 | `W_AUTH_LOGIN_CHANGED` | Tu login cambió: se identificó por `forge_id`, o la operación es de lectura (08-forja §6.4) | ops F |
 | `W_AUTH_EMAIL_UNVERIFIED` | Falló un paso reflejo porque la cuenta no tiene un correo verificado (08-forja REQ-FORGE-75): hay que verificarlo antes de repetir | ops de varios pasos |
+| `W_AUTH_COMMIT_AUTHOR` | git está configurado con otra cuenta (`details.account`): los commits de la operación quedaron a nombre de la que trabaja (`details.login`), y `details.email` es el correo que hay que configurar en el proyecto (11-trazabilidad REQ-TRACE-95) | `init` y las ops que hacen commits |
 | `W_CONFIG_POLICY_FALLBACK` | La política de la punta de la base no valida; se usó la versión válida anterior (`details.sha`: el de `roles.yaml` si ese archivo usó respaldo y, si no, el de `project.yaml`; `details.files`: archivo → sha de la versión usada de cada uno; 06-permisos REQ-PERM-4) | ops que leen la política |
 | `W_PERM_DEPUTY_MISSING` | No hay suplente; los PR del responsable necesitan bypass registrado (D-17) | `doctor`, `init`, `submit` |
 | `W_STATE_CHECKOUT_SKIPPED` | No se cambió de rama (árbol sucio o `checkout=false`) | `claim` |
@@ -1037,6 +1038,7 @@ Los códigos de las reglas de 09-ci, 03-esquemas, 10-seguridad y 11-trazabilidad
 | `E_CONFIG_TOOL_MISSING`, `E_CONFIG_EVIDENCE_KEY` | códigos de error | §9.27, §12.1. |
 | `E_AUTH_EMAIL_UNVERIFIED`, `W_AUTH_EMAIL_UNVERIFIED` | código de error y de aviso | La cuenta no tiene un correo verificado (REQ-OPS-25, §12). |
 | `W_STATE_PR_BASE` | código de aviso | La rama tiene abierto otro PR que no va hacia la base (§9.18, §12.2). |
+| `W_AUTH_COMMIT_AUTHOR` | código de aviso | git está configurado con otra cuenta (§12.2; 11-trazabilidad REQ-TRACE-95). |
 | REQ-OPS-70 | requisito | `evidence sign` no lee la llave privada ni escribe en el proyecto (§9.27). |
 | `E_VALIDATION_EVIDENCE_FAILED` | código de error | Alguna prueba, apertura o actor no verifica (§9.26, §12.1). |
 | `W_CONFIG_TOOL_MISSING`, `W_VALIDATION_EVIDENCE_WEAK` | códigos de aviso | Falta el extra `evidence`; verificación con menos confianza (§9.26, §12.2). |

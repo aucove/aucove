@@ -34,7 +34,10 @@ CODE_SPAN = re.compile(r"`([^`]*)`")
 SPANISH_ONLY = frozenset("áéíóúüñÁÉÍÓÚÜÑ¿¡…")
 
 # Textos con marcadores (WARNING_PARAMS); los demás no llevan ninguno.
-PLACEHOLDERS: Mapping[str, frozenset[str]] = {"warning.W_STATE_PR_BASE": frozenset({"pr"})}
+PLACEHOLDERS: Mapping[str, frozenset[str]] = {
+    "warning.W_STATE_PR_BASE": frozenset({"pr"}),
+    "warning.W_AUTH_COMMIT_AUTHOR": frozenset({"account", "login", "email"}),
+}
 
 # Sugerencias de 05 §12.1 que el catálogo es reescribe a propósito. La prueba
 # exige que sigan distintas, para que la lista no quede obsoleta.

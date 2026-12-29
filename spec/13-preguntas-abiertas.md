@@ -172,7 +172,7 @@ En cada tabla, la columna "¿Bloquea?" da el motivo en una línea.
 
 | PA | IDs (capítulo) | Pregunta | ¿Bloquea? | Decide | Recomendación |
 |---|---|---|---|---|---|
-| PA-90 | Q-TRACE-2 (11) | ¿Dónde agrega GitHub los `Co-authored-by` en un squash con `PR_BODY`? ¿Copia los `Co-Authored-By` de los commits? | No: se tolera con REQ-TRACE-30 | Prueba empírica | Probarlo con un squash real (S-10 de 11-trazabilidad). |
+| PA-90 | Q-TRACE-2 (11) | En un squash con `PR_BODY`, ¿copia GitHub los `Co-Authored-By` que traen los mensajes de los commits? Dónde agrega los de los autores de commits ya se midió (11 §2.10). | No: se tolera con REQ-TRACE-30 | Prueba empírica | Probarlo con un squash real (S-10 de 11-trazabilidad). |
 | PA-91 | Q-TRACE-4, Q-TRACE-9 (11) | ¿Se materializa el libro de aprobaciones en v0.1? ¿Se registra en `approval-record` la evidencia de bypass (API de *rule suites*)? | No: la función pura y `merge_audit` ya dan la información | Usuario | No materializarlo en v0.1, y dejar *rule suites* para después. |
 | PA-92 | Q-TRACE-5 (11) | ¿Es correcta la licencia `LicenseRef-AllRightsReserved` para `text` en repositorios privados? | No: es un valor por defecto conservador | Usuario, con la oficina jurídica | Validarla con la oficina jurídica de la institución del piloto antes de H5. |
 | PA-93 | Q-TRACE-8 (11) | ¿Con qué mecanismo se verifica el DCO en el repositorio del framework? | No: afecta solo al repositorio del framework | Equipo técnico | Un workflow propio con el analizador de 11 §2.10, sin apps de terceros, que exima los PR que la API atribuye a `dependabot[bot]` (D-07 c). |

@@ -32,7 +32,7 @@ def test_errors_equal_schema_enum() -> None:
 def test_warnings_equal_schema_enum() -> None:
     assert errors.WARNINGS == frozenset(_enum("warning_code"))
     assert list(errors.WARNING_ORDER) == _enum("warning_code")
-    assert len(errors.WARNINGS) == 33  # W_STATE_PR_BASE, el último que se agregó
+    assert len(errors.WARNINGS) == 34  # W_AUTH_COMMIT_AUTHOR, el último que se agregó
     assert "W_FORGE_ACTIONS_RESTRICTED" in errors.WARNINGS  # reservado por D-39
 
 
@@ -52,7 +52,10 @@ def test_perm_codes_equal_schema_enum() -> None:
 def test_only_the_pr_to_close_has_a_marker() -> None:
     assert all(spec.params == frozenset() for spec in errors.ERRORS.values())
     assert set(errors.WARNING_PARAMS) == errors.WARNINGS
-    assert {code: p for code, p in errors.WARNING_PARAMS.items() if p} == {"W_STATE_PR_BASE": frozenset({"pr"})}
+    assert {code: p for code, p in errors.WARNING_PARAMS.items() if p} == {
+        "W_STATE_PR_BASE": frozenset({"pr"}),
+        "W_AUTH_COMMIT_AUTHOR": frozenset({"account", "login", "email"}),
+    }
 
 
 def test_spec_fields_consistent() -> None:

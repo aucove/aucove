@@ -350,6 +350,7 @@ W_AUTH_BROAD_TOKEN = "The token has a broader scope than the project repository,
 W_AUTH_WORKFLOW_SCOPE = "The token has the `workflow` scope: the agent can modify the workflows."
 W_AUTH_LOGIN_CHANGED = "Your login changed: you were identified by `forge_id`, or the operation is read-only."
 W_AUTH_EMAIL_UNVERIFIED = "GitHub rejected part of the operation because your account has no verified email address. Verify it at https://github.com/settings/emails and repeat the operation: without it, you will not be able to submit either."
+W_AUTH_COMMIT_AUTHOR = "git is set up with the account @{account}, but you are working as @{login}: the commit was made in the name of @{login}. To make git use that account in this project, the person runs `git config user.email {email}` in its folder."
 W_CONFIG_POLICY_FALLBACK = "The policy at the tip of the base branch is not valid; the previous valid version was used."
 W_PERM_DEPUTY_MISSING = "There is no deputy; the lead's PRs need a recorded bypass."
 W_STATE_CHECKOUT_SKIPPED = "The branch was not switched (dirty worktree or `checkout=false`)."

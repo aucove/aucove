@@ -41,6 +41,22 @@ Todo funciona igual, salvo soltar una tarea, que se hace desde la terminal o des
 
 </details>
 
+<details>
+<summary>Usas dos cuentas de GitHub, o una computadora compartida</summary>
+
+git suele tener una sola identidad para toda la computadora, y puede ser la de tu otra cuenta o la de otra persona. Los commits que hace aucove quedan a tu nombre de todos modos, porque usa la cuenta de tu token, y te avisa. Para que también queden bien los que hagas a mano, corre en la carpeta del proyecto, con tu nombre y tu dirección `noreply`:
+
+```bash
+git config user.name "Tu Nombre"
+git config user.email "<número>+<tu-usuario>@users.noreply.github.com"
+```
+
+Sin `--global`, valen solo para ese proyecto. `aucove doctor` te da el segundo comando ya completo.
+
+Si un commit ya quedó a nombre de otra cuenta, la validación lo señala en la entrega, y quien la integre puede borrar del mensaje la línea `Co-authored-by` de esa cuenta.
+
+</details>
+
 ## Con otras personas
 
 <details>

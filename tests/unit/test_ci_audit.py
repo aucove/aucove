@@ -85,12 +85,13 @@ def squash(w: World, files: Mapping[str, str], message: str = "squash") -> str:
     return sha
 
 
-def traced_squash(w: World, files: Mapping[str, str], *, number: int = 20, signer: tuple[str, str] | None = None) -> str:
+def traced_squash(w: World, files: Mapping[str, str], *, number: int = 20, signer: tuple[str, str] | None = None,
+                  co_authors: Sequence[str] = ()) -> str:
     """El squash de la entrega de la tarea 12: el mensaje como lo deja GitHub y la nota en el árbol."""
     from tests.unit.test_rule_traceability import NOTE, SIGNER, body, note
 
     text = body(signer=signer or SIGNER)
-    return squash(w, {**files, NOTE: note()}, message=squash_message("Tarea 12", number, text))
+    return squash(w, {**files, NOTE: note()}, message=squash_message("Tarea 12", number, text, co_authors))
 
 
 def comments_with_marker(forge: FakeForge, number: int) -> list[str]:

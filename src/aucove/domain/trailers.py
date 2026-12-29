@@ -228,6 +228,8 @@ def commit_message(text: str, block: str) -> str:
 
 _TRAILER_LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]*):[ \t]*(.*)")
 _SOLO_KEYS = frozenset({"co-authored-by", "claude-session"})  # REQ-TRACE-30
+# La línea que GitHub pone en el commit de squash antes de los Co-authored-by que agrega (REQ-TRACE-30)
+_SEPARATOR = re.compile(r"-{3,}")
 SQUASH_WRAP = 72  # columnas a las que GitHub parte la descripción del PR en el commit de squash
 _EMAIL = re.compile(r"<([^<>\s]+@[^<>\s]+)>\s*$")
 _SECTION = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -298,19 +300,26 @@ def _block(message: str, *, subject: bool) -> list[str]:
     """Las líneas del bloque de trailers (REQ-TRACE-30); vacío si el último párrafo no lo es.
 
     Con ``subject`` (un mensaje de commit), el primer párrafo es el asunto y nunca es el bloque;
-    el cuerpo de un PR no tiene asunto. Cada línea que se devuelve es un trailer entero.
+    el cuerpo de un PR no tiene asunto. Cada línea que se devuelve es un trailer entero. Los
+    ``Co-authored-by`` que GitHub agrega al integrar van aparte, tras una línea de guiones: se unen
+    con el párrafo de trailers de antes.
     """
     paragraphs = _paragraphs(message.replace("\r\n", "\n").replace("\r", "\n"))
-    if len(paragraphs) < (2 if subject else 1):
+    first = 1 if subject else 0
+    if len(paragraphs) <= first:
         return []
     lines = _unwrap(paragraphs[-1])
     last = _pairs(lines)
     if last is None:
         return []
-    if last and all(k in _SOLO_KEYS for k, _ in last) and len(paragraphs) > (2 if subject else 1):
-        before = _unwrap(paragraphs[-2])
-        if _pairs(before) is not None:
-            return before + lines
+    rest = paragraphs[first:-1]
+    if last and all(k in _SOLO_KEYS for k, _ in last):
+        if rest and len(rest[-1]) == 1 and _SEPARATOR.fullmatch(rest[-1][0]) is not None:
+            rest = rest[:-1]
+        if rest:
+            before = _unwrap(rest[-1])
+            if _pairs(before) is not None:
+                return before + lines
     return lines
 
 

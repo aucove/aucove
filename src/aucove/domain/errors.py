@@ -153,6 +153,7 @@ _WARNING_TABLE: tuple[str, ...] = (
     "W_AUTH_WORKFLOW_SCOPE",
     "W_AUTH_LOGIN_CHANGED",
     "W_AUTH_EMAIL_UNVERIFIED",
+    "W_AUTH_COMMIT_AUTHOR",
     "W_CONFIG_POLICY_FALLBACK",
     "W_PERM_DEPUTY_MISSING",
     "W_STATE_CHECKOUT_SKIPPED",
@@ -180,7 +181,8 @@ WARNING_ORDER: tuple[str, ...] = _WARNING_TABLE
 
 # Marcadores de warning.<CODE>; casi ningún aviso los usa.
 WARNING_PARAMS: Mapping[str, frozenset[str]] = MappingProxyType(
-    {code: frozenset() for code in _WARNING_TABLE} | {"W_STATE_PR_BASE": frozenset({"pr"})}
+    {code: frozenset() for code in _WARNING_TABLE}
+    | {"W_STATE_PR_BASE": frozenset({"pr"}), "W_AUTH_COMMIT_AUTHOR": frozenset({"account", "login", "email"})}
 )
 
 # Motivos de denegación de una ruta que devuelve check_path (06 §2.4; $defs/perm_code).

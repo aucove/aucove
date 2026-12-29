@@ -91,7 +91,7 @@ from ..vcs.git import Git, GitError, GitUnavailable
 from ..vcs.tree import worktree
 from .context import ForgeTarget, env_flag, local_locks, resolve_project, testing, valid_repo
 from .doctor import github_repo
-from .gitwork import fetch_base, guard_remote, push_error, push_ref, remote_heads
+from .gitwork import fetch_base, guard_remote, push_error, push_ref, remote_heads, sign_commits
 from .init_files import (
     PROJECT,
     Change,
@@ -638,6 +638,7 @@ def _configure(ctx: OpContext, start: _Start, current: Any, forge: ForgeAdapter,
     if not same_login(admin.identity().login, ident.login):
         raise OpError("E_AUTH_INSUFFICIENT_SCOPE", details={"reason": "admin_token_account"})
     write = _Writer()
+    sign_commits(ctx, git, roles, ident.login, lambda: ident.id)
     # con --repo, plan.changes ya es todo el árbol: los workflows de la plantilla que init borra no cuentan
     uses = template_actions(_workflows(read, () if fresh is not None else start.paths, plan.changes))
     steps.run("repo_settings", lambda: _repo_settings(st, admin, caps, write))

@@ -973,6 +973,17 @@ def _broad_token(spec: OpSpec, ctx: OpContext, result: Result) -> Result:
         return result
 
 
+def _commit_author(ctx: OpContext, result: Result) -> Result:
+    """REQ-TRACE-95: ``W_AUTH_COMMIT_AUTHOR`` si la operación hizo commits con git configurado con otra
+    cuenta (``gitwork.sign_commits``). También si falló después: esos commits ya están."""
+    who = getattr(ctx, "commit_author", None)
+    if who is None or not who.used:
+        return result
+    params = {"account": who.configured, "login": who.login, "email": who.email}
+    return replace(result, warnings=(*result.warnings, make_warning("W_AUTH_COMMIT_AUTHOR", _safe_t(ctx),
+                                                                    details=dict(params), **params)))
+
+
 def invoke(spec: OpSpec, ctx: OpContext, **kwargs: object) -> Result:
     """Ejecuta la operación y devuelve siempre un ``Result``; llama siempre a ``ctx.close()``.
 
@@ -984,7 +995,7 @@ def invoke(spec: OpSpec, ctx: OpContext, **kwargs: object) -> Result:
     started = time.monotonic()
     close_error: BaseException | None = None
     try:
-        result = _broad_token(spec, ctx, _dispatch(spec, ctx, kwargs))
+        result = _commit_author(ctx, _broad_token(spec, ctx, _dispatch(spec, ctx, kwargs)))
     finally:
         try:
             ctx.close()

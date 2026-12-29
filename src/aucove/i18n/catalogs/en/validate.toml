@@ -84,6 +84,10 @@ hint = "It must carry the exact `people[].name` and the `people[].email` or the 
 message = "The trace does not match: `{field}` of the `trace` object differs from {source}."
 hint = "Do not edit the PR body or the session note by hand; submit again with `aucove submit`."
 
+[finding.E_VALIDATION_COMMIT_AUTHOR]
+message = "The account @{account} is the author of {commits}, and the PR is from @{author}: when it is merged, GitHub will add it as a co-author."
+hint = "If that person did part of the change, for example in a handoff, that is fine. If not, whoever merges deletes their `Co-authored-by` line from the message GitHub proposes, and `aucove doctor` says how to fix the git account for the next ones."
+
 [finding.E_VALIDATION_PR_META_MISSING]
 message = "The PR body has no machine-readable block (`pr-meta`)."
 hint = "Submit with `aucove submit`, which writes the whole PR body."

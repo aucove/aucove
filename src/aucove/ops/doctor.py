@@ -92,10 +92,10 @@ from urllib.parse import urlencode
 from .. import _meta
 from ..config.project import ProjectConfig, compat, parse_project
 from ..domain.compat import newer
-from ..config.roles import Person, Roles, parse_roles
+from ..config.roles import Person, Roles, other_account, parse_roles
 from ..domain.checks import OWNER_REVIEW_WORKFLOW, required_checks
 from ..domain.findings import has_errors
-from ..domain.text import same_login
+from ..domain.text import noreply_email, same_login
 from ..forge.base import BaseNotDefault, ForgeError, token_sources
 from ..i18n import Translator
 from ..render.mcp import CODEX_CONFIG_PATH, MCP_JSON_PATH, TOKEN_VAR, codex_env, mcp_problem
@@ -183,7 +183,6 @@ _GITHUB_PATH = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9.
 _REMOTE = re.compile(
     r"^(?:[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/]*@)?|[^@/:]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<path>.+?)(?:\.git)?/*$"
 )
-_IDENT_EMAIL = re.compile(r"<([^<>]*)>")
 T = TypeVar("T")
 # 05 §9.2 (REQ-OPS-27): anomalía de 04-tareas §13 -> quién la ve y qué operación la cierra. Repetir
 # claim completa la asignación y el marcador; release sobre una tarea ya abierta, una liberación a
@@ -372,11 +371,6 @@ def is_noreply(email: str | None) -> bool:
         return False
     value = email.strip().lower()
     return value.endswith(NOREPLY_SUFFIX) and len(value) > len(NOREPLY_SUFFIX)
-
-
-def noreply_email(login: str, uid: int | None) -> str:
-    """La dirección noreply de la cuenta: ``<id>+<login>@users.noreply.github.com``."""
-    return f"{uid}+{login}{NOREPLY_SUFFIX}" if uid else f"{login}{NOREPLY_SUFFIX}"
 
 
 class _Doctor:
@@ -663,18 +657,14 @@ class _Doctor:
         return None
 
     def _git_email(self) -> str | None:
-        """Correo con que git firmaría un commit (``git var GIT_AUTHOR_IDENT``); ``None`` si no hay."""
+        """Correo con que git firmaría un commit; ``None`` si no hay."""
         git = self._git()
         if git is None:
             return None
         try:
-            proc = git.run("var", "GIT_AUTHOR_IDENT", check=False, read=True)
+            return git.author_email()
         except (GitError, GitUnavailable, OSError, ValueError):
             return None
-        if proc.returncode != 0:
-            return None
-        m = _IDENT_EMAIL.search(proc.stdout.decode("utf-8", "replace"))
-        return m.group(1).strip() if m is not None and m.group(1).strip() else None
 
     # -- checks ----------------------------------------------------------------------
 
@@ -868,7 +858,11 @@ class _Doctor:
             problems.append(t("doctor.identity.warn_workflow"))
         noreply = noreply_email(ident.login, ident.id)
         email = self._git_email()
-        if not is_noreply(email):  # D-44: la historia sellada no se reescribe
+        other = other_account(email, login=ident.login, forge_id=ident.id, roles=self.policy_roles)
+        if other is not None:  # 11 REQ-TRACE-95: GitHub la acreditaría como autora
+            problems.append(t("doctor.identity.warn_git_account", account=other))
+            fixes.append(t("doctor.identity.fix_git_account", email=noreply))
+        elif not is_noreply(email):  # D-44: la historia sellada no se reescribe
             problems.append(t("doctor.identity.warn_git_email") if email else t("doctor.identity.warn_git_email_missing"))
             fixes.append(t("doctor.identity.fix_git_email", email=noreply))
         if self.person is not None and self.person.email and not is_noreply(self.person.email):

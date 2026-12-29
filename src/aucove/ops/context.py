@@ -188,6 +188,21 @@ class ForgeTarget:
     repo: str | None
 
 
+@dataclass(frozen=True)
+class CommitAuthor:
+    """La cuenta con la que firma el núcleo cuando git está configurado con otra (11 REQ-TRACE-95)."""
+
+    login: str
+    email: str
+    configured: str  # la cuenta de la configuración de git
+    git: Git
+
+    @property
+    def used(self) -> bool:
+        """La operación hizo algún commit."""
+        return self.git.signed
+
+
 class OpContext:
     """Contexto perezoso de una operación. ``close()`` lo llaman ``registry.invoke`` y ``cli/ci.py``."""
 
@@ -207,6 +222,7 @@ class OpContext:
         self._store: Store | None = None
         self._closed = False
         self.confirmation: HumanConfirmation | None = None  # la de la fase 2, si la hubo
+        self.commit_author: CommitAuthor | None = None  # la de gitwork.sign_commits, si git firma con otra cuenta
 
     @property
     def human_confirmed(self) -> bool:

@@ -9,6 +9,8 @@ Solo en modo ``pr``: en ``base``, el commit de squash lo valida ``ci audit`` (RE
   API; sin checkout es un error. Se eximen los commits con el mismo árbol que su primer padre
   (el de ``claim``) y las fusiones cuyo segundo padre es alcanzable desde la base (las de
   ``update``); ninguno por su asunto. Cada uno se valida en el contexto ``branch-commit``.
+- Autores de los commits, también de los exentos: aviso ``E_VALIDATION_COMMIT_AUTHOR`` por cada cuenta que
+  no es la del autor del PR, porque GitHub la acreditará como coautora al integrar (REQ-TRACE-96).
 - Cuerpo, en el contexto ``pr-body``: los trailers, con un ``Signed-off-by`` igual al nombre
   exacto y al correo (o la forma noreply de REQ-TRACE-24) del autor del PR en ``roles.yaml`` de
   la base (``E_VALIDATION_SIGNOFF_MISMATCH``); el bloque ``pr-meta`` de 03 §9.4 (REQ-SCHEMA-76 a
@@ -16,7 +18,7 @@ Solo en modo ``pr``: en ``base``, el commit de squash lo valida ``ci audit`` (RE
   que debe coincidir con los trailers del cuerpo y con el front matter de la nota de sesión de la
   tarea en la cabeza (REQ-TRACE-21 y REQ-TRACE-40; ``E_VALIDATION_TRACE_MISMATCH``).
 
-Todo es error, salvo los hallazgos del cuerpo de un PR que no sale de ``task/<n>``, que son avisos
+Lo demás es error, salvo los hallazgos del cuerpo de un PR que no sale de ``task/<n>``, que son avisos
 (11 §2.10). Las faltas de los trailers se informan una vez por commit, clave y motivo.
 
 ``trace_findings`` es lo común de ``pr-body`` y ``squash-commit``: ``ci audit`` lo usa con el
@@ -32,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from ...config.roles import other_account
 from ...domain.findings import Finding, Severity
 from ...domain.text import same_login
 from ...domain.trailers import (
@@ -53,7 +56,8 @@ if TYPE_CHECKING:
     from ...vcs.git import Git
 
 __all__ = [
-    "CODES", "MAX_COMMITS", "RULE", "RULES", "BranchCommit", "body_findings", "branch_commits", "problem",
+    "CODES", "MAX_COMMITS", "RULE", "RULES", "BranchCommit", "author_findings", "body_findings", "branch_commits",
+    "problem",
     "signer_matches", "trace_findings",
 ]
 
@@ -63,7 +67,9 @@ SIGNOFF: Final[str] = "E_VALIDATION_SIGNOFF_MISMATCH"
 MISMATCH: Final[str] = "E_VALIDATION_TRACE_MISMATCH"
 META_MISSING: Final[str] = "E_VALIDATION_PR_META_MISSING"
 META: Final[str] = "E_VALIDATION_PR_META"
+AUTHOR: Final[str] = "E_VALIDATION_COMMIT_AUTHOR"
 MAX_COMMITS: Final[int] = 10_000  # sin el tope de 250 de la API (09 §4.1); una rama de tarea no llega
+_SHOWN: Final[int] = 5  # commits que nombra E_VALIDATION_COMMIT_AUTHOR
 _TRAILER_PARAMS = frozenset({"source", "key", "reason"})
 # Código de hallazgo -> marcadores de finding.<code>.* (validate.toml).
 CODES: Final[Mapping[str, frozenset[str]]] = {
@@ -74,6 +80,7 @@ CODES: Final[Mapping[str, frozenset[str]]] = {
     MISMATCH: frozenset({"field", "source"}),
     META_MISSING: frozenset(),
     META: frozenset({"reason"}),
+    AUTHOR: frozenset({"account", "commits", "author"}),
 }
 _DECISION = re.compile(r"memory/decisions/([0-9]{4}-[0-9]{2}-[0-9]{2}-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*)\.md")
 _NOREPLY = re.compile(r"([1-9][0-9]*)\+([^@\s]+)@users\.noreply\.github\.com", re.IGNORECASE)
@@ -93,6 +100,7 @@ class BranchCommit:
     sha: str
     message: str
     exempt: bool
+    email: str = ""  # el del autor
 
 
 def branch_commits(git: Git, merge_base: str, head: str, *, base: str) -> list[BranchCommit]:
@@ -129,7 +137,8 @@ def branch_commits(git: Git, merge_base: str, head: str, *, base: str) -> list[B
         parent_tree = trees.get(h.parents[0]) if h.parents else EMPTY_TREE
         empty = parent_tree is not None and h.tree == parent_tree
         from_base = len(h.parents) >= 2 and git.is_ancestor(h.parents[1], base)
-        out.append(BranchCommit(sha, messages[sha], empty or from_base))
+        email = h.author.decode("utf-8", "replace").rpartition("<")[2].rstrip(">").strip()
+        out.append(BranchCommit(sha, messages[sha], empty or from_base, email))
     return out
 
 
@@ -151,7 +160,22 @@ def trailer_findings(inp: RuleInput, check: TrailerCheck, source: str, severity:
     return out
 
 
-def _commit_findings(inp: RuleInput, task: int | None) -> list[Finding]:
+def author_findings(inp: RuleInput, commits: Sequence[BranchCommit], author: str) -> list[Finding]:
+    """REQ-TRACE-96: un aviso por cada cuenta, distinta de ``author``, que figura como autora de un commit."""
+    assert inp.policy is not None
+    by_account: dict[str, tuple[str, list[str]]] = {}
+    for c in commits:
+        account = other_account(c.email, login=author, roles=inp.policy.roles)
+        if account is not None:
+            by_account.setdefault(account.casefold(), (account, []))[1].append(c.sha[:12])
+    out: list[Finding] = []
+    for account, shas in by_account.values():
+        shown = ", ".join(f"`{sha}`" for sha in shas[:_SHOWN]) + (", …" if len(shas) > _SHOWN else "")
+        out.append(_finding(inp, AUTHOR, "warning", account=account, commits=shown, author=author))
+    return out
+
+
+def _commit_findings(inp: RuleInput, task: int | None, author: str) -> list[Finding]:
     from ...vcs.git import Git, GitError, GitUnavailable
 
     tree = inp.tree
@@ -172,7 +196,7 @@ def _commit_findings(inp: RuleInput, task: int | None) -> list[Finding]:
         if not c.exempt:
             check = validate_trailers(c.message, "branch-commit", task=task)
             out += trailer_findings(inp, check, inp.t("validate.trace.source.commit", sha=c.sha[:12]), "error", task)
-    return out
+    return out + author_findings(inp, commits, author)
 
 
 # -- el cuerpo del PR -----------------------------------------------------------------------------
@@ -321,7 +345,7 @@ def _run(inp: RuleInput) -> Sequence[Finding]:
         return [_finding(inp, TRACE, "error", reason=inp.t("validate.trace.reason.no_pr"))]
     task = task_number(pr.head_branch) if pr.same_repo else None
     severity: Severity = "error" if task is not None else "warning"  # 11 §2.10: PR que no sale de task/<n>
-    return [*_commit_findings(inp, task), *body_findings(inp, pr.body or "", author=pr.author, task=task,
+    return [*_commit_findings(inp, task, pr.author), *body_findings(inp, pr.body or "", author=pr.author, task=task,
                                                         severity=severity)]
 
 

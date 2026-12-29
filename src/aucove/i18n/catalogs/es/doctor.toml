@@ -77,6 +77,7 @@ warn_kind = "No es el token recomendado: usa uno fine-grained limitado a este re
 warn_owner_wide = "El token ve todos los repositorios del dueño: limítalo a este."
 warn_workflow = "El token tiene el alcance `workflow`: un agente podría cambiar los workflows."
 warn_git_email = "El correo de tus commits no es la dirección noreply de GitHub, y la historia sellada no se reescribe."
+warn_git_account = "git firmaría tus commits con otra cuenta, @{account}, y GitHub la pondría como autora."
 warn_git_email_missing = "git no tiene configurado el correo de tus commits."
 warn_roles_email = "Tu correo en `roles.yaml` no es la dirección noreply de GitHub: va en el `Signed-off-by` de tus entregas."
 fail_no_token = "No hay token de la forja: no está en {sources} y `gh auth token` no da ninguno."
@@ -87,6 +88,7 @@ fix_token_codex = "Si ya guardaste tu token, no crees otro: sigue el arreglo de 
 fix_owner_wide = "Si su propietario es la organización del proyecto, edítalo en GitHub (tu foto → Settings → Developer settings → Personal access tokens) y, en Repository access, elige solo este repositorio: no hace falta crear otro. Antes de guardar, revisa que siga así, porque al editar un token GitHub puede volver a marcar «All repositories». Si su propietario es tu cuenta, crea otro en {url}."
 fix_owner_wide_own = "Edítalo en GitHub (tu foto → Settings → Developer settings → Personal access tokens) y, en Repository access, elige solo este repositorio: no hace falta crear otro. Antes de guardar, revisa que siga así, porque al editar un token GitHub puede volver a marcar «All repositories»."
 fix_git_email = "Activa «Keep my email addresses private» en GitHub y ejecuta `git config user.email {email}`."
+fix_git_account = "En la carpeta del proyecto, ejecuta `git config user.email {email}`. Sin `--global`, vale solo para este proyecto."
 fix_roles_email = "Pide al responsable que cambie tu `email` en `roles.yaml` por {email}."
 
 [doctor.identity.kind]

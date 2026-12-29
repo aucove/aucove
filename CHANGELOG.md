@@ -4,6 +4,13 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
+## [Unreleased]
+
+### Fixed
+
+- The squash commit of a PR with commits from more than one account no longer loses its trailers. GitHub adds a line of dashes and a `Co-authored-by` for each of the other accounts, which happens in every handoff, and aucove stopped seeing `Task`, `Section`, `AI-Use` and `Signed-off-by`. The audit then commented on the PR that they had been lost, although they were there. The commits already merged are read correctly too (11-trazabilidad REQ-TRACE-30).
+- Your commits no longer end up in the name of another account. git may be set up with someone else's, which happens with two accounts or on a shared computer, and then GitHub credited that person as a co-author. The commits that aucove makes now carry the account you are working with, and the operation says so with the new warning `W_AUTH_COMMIT_AUTHOR`. `doctor` gives the command that fixes it, and `aucove/validate` points out, without blocking, the commits of other accounts in a PR (`E_VALIDATION_COMMIT_AUTHOR`; 11-trazabilidad REQ-TRACE-95 and REQ-TRACE-96).
+
 ## [0.1.0rc11] - 2026-12-24
 
 Eleventh preliminary release of `0.1.0`. Anyone on the team can correct another person's part, with the approval of its owner (#51); a project created with an earlier version needs a few steps from the lead to allow it (see Changed). aucove says when GitHub rejects a change because your account has no verified email address, and a second PR from the same branch no longer turns `aucove/validate` green or passes for the PR of the task. The lock of the release does not change.

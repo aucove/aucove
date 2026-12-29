@@ -253,6 +253,9 @@ class CommitHeader:
     encoding: str | None
 
 
+_IDENT_EMAIL = re.compile(r"<([^<>]*)>")  # el de ``Nombre <correo> <segundos> <zona>``
+
+
 def _ident(value: bytes) -> bytes:
     """``Nombre <correo>`` de ``Nombre <correo> <segundos> <zona>``."""
     end = value.rfind(b">")
@@ -487,6 +490,12 @@ def _subcommand(args: Sequence[str]) -> str | None:
             continue
         return arg
     return None
+
+
+def _makes_commit(args: Sequence[str]) -> bool:
+    """``git commit``, o una fusión que hace su propio commit (``merge --no-ff``)."""
+    sub = _subcommand(args)
+    return sub == "commit" or (sub == "merge" and "--no-ff" in args)
 
 
 def _strip_credentials(url: str) -> str:
@@ -753,6 +762,22 @@ class Git:
         self._env_write = child_env(base, read=False, offline=self.offline)
         self._env_read = child_env(base, read=True, offline=self.offline)
         self._env_probe = child_env(base, read=True, offline=True)  # diagnósticos: nunca usan la red
+        self._identity: Mapping[str, str] = {}  # la de sign_as
+        self.signed = False  # hizo algún commit con la identidad de sign_as
+
+    def author_email(self) -> str | None:
+        """Correo con que git firmaría un commit (``git var GIT_AUTHOR_IDENT``); ``None`` si no hay."""
+        proc = self.run("var", "GIT_AUTHOR_IDENT", check=False, read=True)
+        m = _IDENT_EMAIL.search(_decode(proc.stdout)) if proc.returncode == 0 else None
+        return m.group(1).strip() or None if m is not None else None
+
+    def sign_as(self, name: str, email: str) -> None:
+        """Los commits que haga esta instancia llevan esa identidad, no la de git (11 REQ-TRACE-95).
+
+        No cambia la configuración de git: va en el entorno de cada commit.
+        """
+        self._identity = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
+                          "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
 
     def run(
         self,
@@ -777,12 +802,17 @@ class Git:
             raise ValueError("argumento con NUL")
         is_read = _subcommand(args) in READ_COMMANDS if read is None else read
         env = self._env_read if is_read else self._env_write
+        signs = bool(self._identity) and _makes_commit(args)
+        if signs:
+            env = {**env, **self._identity}
         if extra_env:
             fixed = _LOCATION_VARS | _MANAGED_VARS | frozenset(_OFFLINE_VARS)
             if any(name.upper() in fixed for name in extra_env):
                 raise ValueError("extra_env no puede cambiar las variables que fija child_env")
             env = {**env, **extra_env}
-        return self._exec(args, env=env, check=check, input=input, timeout_s=timeout_s)
+        proc = self._exec(args, env=env, check=check, input=input, timeout_s=timeout_s)
+        self.signed = self.signed or (signs and proc.returncode == 0)
+        return proc
 
     def _exec(
         self,
