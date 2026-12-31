@@ -4,7 +4,9 @@ Todos los cambios relevantes se registran aquí. / All notable changes are recor
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The release notes of each version are taken from this file.
 
-## [Unreleased]
+## [0.1.0rc12] - 2026-12-29
+
+Twelfth preliminary release of `0.1.0`. It fixes what the first real correction found. In a public repository, the checks of aucove run again: GitHub started to block them on 2 December 2026, and `init` now creates the policy that allows them. In a public project that already exists, the lead runs `aucove init` again after updating. The record of authorship is also right when a PR has commits from more than one account, and when git is set up with an account that is not yours. The lock of the release does not change.
 
 ### Fixed
 
